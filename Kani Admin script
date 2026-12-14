@@ -1,0 +1,1064 @@
+--[[
+    Kani Admin  (WindUI)
+    كل الاوامر والتاثيرات تظهر عندك انت فقط.
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+local lp = Players.LocalPlayer
+
+local genv = (getgenv and getgenv()) or _G
+if genv.KaniUnload then pcall(genv.KaniUnload) end
+
+local WHITE = Color3.new(1, 1, 1)
+local ACC = Color3.fromRGB(120, 90, 255)
+local BACKROOM_ID = 108675777263462
+local OOF = "rbxasset://sounds/uuhhh.mp3"
+
+local conns, cleanups, Updaters = {}, {}, {}
+local alive = true
+local function connect(sig, fn) local c = sig:Connect(fn) table.insert(conns, c) return c end
+local function onCleanup(fn) table.insert(cleanups, fn) end
+local function new(cls, props, parent)
+    local o = Instance.new(cls)
+    for k, v in pairs(props or {}) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+end
+local function corner(o, r) return new("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+local function rnd(a, b) return a + math.random() * (b - a) end
+local function getCam() return workspace.CurrentCamera end
+local function getRoot(p) local c = (p or lp).Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function guiParent()
+    if gethui then
+        local ok, h = pcall(gethui)
+        if ok and h then return h end
+    end
+    local ok = pcall(function() return game:GetService("CoreGui").Name end)
+    if ok then return game:GetService("CoreGui") end
+    return lp:WaitForChild("PlayerGui")
+end
+
+local FXF = new("Folder", { Name = "Kani_FX" }, workspace)
+onCleanup(function() FXF:Destroy() end)
+
+local function exclusions()
+    local ex = { FXF }
+    for _, p in ipairs(Players:GetPlayers()) do if p.Character then table.insert(ex, p.Character) end end
+    return ex
+end
+local function groundAt(pos)
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = exclusions()
+    local r = workspace:Raycast(pos + Vector3.new(0, 6, 0), Vector3.new(0, -150, 0), params)
+    return r and r.Position.Y or nil
+end
+local function sfx(pos, id, vol)
+    pcall(function()
+        local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Position = pos }, FXF)
+        local s = new("Sound", { SoundId = id, Volume = vol or 1, RollOffMaxDistance = 250 }, p)
+        s:Play()
+        Debris:AddItem(p, 5)
+    end)
+end
+
+-- ================= اللغات =================
+local State = { lang = "en" }
+local S = {
+    en = {
+        pick = "Choose language  |  اختر اللغة",
+        welcome = "Welcome", admin = "Admin", event = "Event", settings = "Settings",
+        w_title = "Kani Admin", w_text = "✨After a break, I'm back again with a stronger version and more powerful features!✨",
+        w_text2 = "",
+        target = "Target players", me = "Me", random = "Random", all = "All players",
+        refresh = "Refresh players", theme = "Interface color", language = "Language",
+        done = "Done", nobody = "No target", loading_fail = "Could not load the interface library",
+        bk_fail = "Backroom model failed to load", bk_out = "Back to the map",
+    },
+    ar = {
+        pick = "Choose language  |  اختر اللغة",
+        welcome = "ترحيب", admin = "ادمن", event = "ايفنتات", settings = "الإعدادات",
+        w_title = "Kani Admin", w_text = "✨After a break, I'm back again with a stronger version and more powerful features!✨",
+        w_text2 = "بعد غياب، رجعت من جديد بنسخة أقوى ومميزات أكثر!",
+        target = "اللاعبون المستهدفون", me = "أنا", random = "عشوائي", all = "كل اللاعبين",
+        refresh = "تحديث اللاعبين", theme = "لون الواجهة", language = "اللغة",
+        done = "تم", nobody = "ما فيه هدف", loading_fail = "فشل تحميل مكتبة الواجهة",
+        bk_fail = "فشل تحميل موديل الباك روم", bk_out = "رجعت للماب",
+    },
+}
+local function T(k) return S[State.lang][k] or k end
+
+-- ================= اخفاء / نسخ الشخصيات =================
+local function hideInto(saved, ch)
+    for _, o in ipairs(ch:GetDescendants()) do
+        if (o:IsA("BasePart") or o:IsA("Decal") or o:IsA("Texture")) and saved[o] == nil then
+            saved[o] = o.Transparency
+            o.Transparency = 1
+        end
+    end
+    local hum = ch:FindFirstChildOfClass("Humanoid")
+    if hum and saved.__dist == nil then
+        saved.__dist = hum.DisplayDistanceType
+        hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+    end
+end
+local function restoreSaved(saved, ch)
+    for o, t in pairs(saved) do
+        if typeof(o) == "Instance" and o.Parent then o.Transparency = t end
+    end
+    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+    if hum and saved.__dist ~= nil then hum.DisplayDistanceType = saved.__dist end
+end
+local function hideChar(ch)
+    local saved = {}
+    hideInto(saved, ch)
+    return function() restoreSaved(saved, ch) end
+end
+local function cloneChar(ch)
+    pcall(function() ch.Archivable = true end)
+    local c = ch:Clone()
+    if not c then return nil end
+    for _, d in ipairs(c:GetDescendants()) do
+        if d:IsA("BaseScript") then d:Destroy() end
+        if d:IsA("BasePart") then d.Anchored = true d.CanCollide = false end
+    end
+    if not c.PrimaryPart then c.PrimaryPart = c:FindFirstChild("HumanoidRootPart") end
+    local h = c:FindFirstChildOfClass("Humanoid")
+    if h then h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+    return c
+end
+
+-- لكل لاعب تاثير واحد
+local Active = {}
+local function release(plr)
+    local a = Active[plr]
+    if not a then return end
+    Active[plr] = nil
+    for _, o in ipairs(a.objs) do pcall(function() o:Destroy() end) end
+    pcall(a.restore)
+end
+local function begin(plr, kind)
+    release(plr)
+    local ch = plr.Character
+    local root = ch and ch:FindFirstChild("HumanoidRootPart")
+    if not root then return nil end
+    local clone = cloneChar(ch)
+    if not clone then return nil end
+    clone.Parent = FXF
+    local a = { kind = kind, clone = clone, objs = { clone }, restore = hideChar(ch), cf = root.CFrame, ch = ch, t = 0 }
+    Active[plr] = a
+    return a
+end
+onCleanup(function() for plr in pairs(Active) do release(plr) end end)
+local function hookPlayer(plr)
+    connect(plr.CharacterRemoving, function()
+        local a = Active[plr]
+        if a and a.kind ~= "backroom" then release(plr) end
+    end)
+end
+for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
+connect(Players.PlayerAdded, hookPlayer)
+connect(Players.PlayerRemoving, function(plr) release(plr) end)
+
+local function bloodAt(a, pos, gy)
+    local src = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Position = pos }, FXF)
+    table.insert(a.objs, src)
+    local em = new("ParticleEmitter", {
+        Color = ColorSequence.new(Color3.fromRGB(150, 0, 10)), Rate = 0, Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(10, 26),
+        SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new(0.5), Transparency = NumberSequence.new(0, 1), Acceleration = Vector3.new(0, -40, 0),
+    }, src)
+    em:Emit(60)
+    local pool = new("Part", {
+        Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.06, 1, 1), Color = Color3.fromRGB(110, 0, 10), Anchored = true,
+        CanCollide = false, CanQuery = false, CanTouch = false, CFrame = CFrame.new(pos.X, gy + 0.06, pos.Z) * CFrame.Angles(0, 0, math.pi / 2),
+    }, FXF)
+    table.insert(a.objs, pool)
+    TweenService:Create(pool, TweenInfo.new(0.8), { Size = Vector3.new(0.06, 8, 8) }):Play()
+    return pool
+end
+
+-- ================= /kill =================
+local function kill(plr, hold)
+    local a = begin(plr, "dead")
+    if not a then return end
+    local c = a.clone
+    local hum = c:FindFirstChildOfClass("Humanoid")
+    if hum then hum:Destroy() end
+    for _, d in ipairs(c:GetDescendants()) do
+        if d:IsA("JointInstance") then d:Destroy() end
+    end
+    local pos = a.cf.Position
+    local pieces = {}
+    for _, d in ipairs(c:GetDescendants()) do
+        if d:IsA("BasePart") then
+            if d.Name == "HumanoidRootPart" then
+                d:Destroy()
+            else
+                d.Anchored = false
+                d.CanCollide = true
+                local out = d.Position - pos
+                out = out.Magnitude > 0.1 and out.Unit or Vector3.new(0, 1, 0)
+                d.AssemblyLinearVelocity = out * rnd(8, 20) + Vector3.new(rnd(-4, 4), rnd(10, 22), rnd(-4, 4))
+                d.AssemblyAngularVelocity = Vector3.new(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12))
+                table.insert(pieces, d)
+            end
+        end
+    end
+    local gy = groundAt(pos) or (pos.Y - 3)
+    sfx(pos, OOF, 1)
+    local pool = bloodAt(a, pos, gy)
+    task.delay(hold or 8, function()
+        if Active[plr] ~= a then return end
+        for _, p in ipairs(pieces) do
+            if p.Parent then TweenService:Create(p, TweenInfo.new(0.7), { Transparency = 1 }):Play() end
+        end
+        TweenService:Create(pool, TweenInfo.new(0.7), { Transparency = 1 }):Play()
+        task.wait(0.8)
+        if Active[plr] == a then release(plr) end
+    end)
+end
+
+-- ================= /kill Plus =================
+local function killPlus(plr)
+    local a = begin(plr, "killplus")
+    if not a then return end
+    local c = a.clone
+    local hum = c:FindFirstChildOfClass("Humanoid")
+    if hum then hum:Destroy() end
+    local root = c:FindFirstChild("HumanoidRootPart")
+    if not root then release(plr) return end
+    local motors, parts = {}, {}
+    for _, d in ipairs(c:GetDescendants()) do
+        if d:IsA("Motor6D") then table.insert(motors, d) end
+        if d:IsA("BasePart") then
+            table.insert(parts, d)
+            if d ~= root then d.Anchored = false d.CanCollide = false d.Massless = true end
+        end
+    end
+    root.Anchored = true
+    local pos = a.cf.Position
+    local gy = groundAt(pos) or (pos.Y - 3)
+    local _, yaw = a.cf:ToEulerAnglesYXZ()
+    local from = a.cf
+    local to = CFrame.new(pos.X, gy + 1.1, pos.Z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(math.pi / 2, 0, 0)
+    task.spawn(function()
+        local t0 = os.clock()
+        while Active[plr] == a do
+            local e = os.clock() - t0
+            if e < 0.45 then
+                local k = e / 0.45
+                root.CFrame = from:Lerp(to, k * k)
+            else
+                root.CFrame = to * CFrame.new(rnd(-0.5, 0.5), rnd(0, 0.4), rnd(-0.5, 0.5)) * CFrame.Angles(rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(-0.3, 0.3))
+            end
+            for _, m in ipairs(motors) do
+                m.Transform = CFrame.Angles(rnd(-1.3, 1.3), rnd(-1.3, 1.3), rnd(-1.3, 1.3))
+            end
+            if e > 2.4 then break end
+            RunService.Heartbeat:Wait()
+        end
+        if Active[plr] ~= a then return end
+        for _, m in ipairs(motors) do m.Transform = CFrame.new() end
+        root.CFrame = to
+        sfx(pos, OOF, 1)
+        local pool = bloodAt(a, pos, gy)
+        task.wait(2.6)
+        if Active[plr] ~= a then return end
+        for _, p in ipairs(parts) do TweenService:Create(p, TweenInfo.new(0.8), { Transparency = 1 }):Play() end
+        TweenService:Create(pool, TweenInfo.new(0.8), { Transparency = 1 }):Play()
+        task.wait(0.9)
+        if Active[plr] == a then release(plr) end
+    end)
+end
+
+-- ================= /kick (اخفاء من اللعبة والقوائم) =================
+local Kicked = {}
+local function listVisible(plr, vis)
+    local ok, core = pcall(function() return game:GetService("CoreGui") end)
+    if not ok then return end
+    local id = tostring(plr.UserId)
+    pcall(function()
+        for _, d in ipairs(core:GetDescendants()) do
+            if d:IsA("GuiObject") and (d.Name == "p_" .. id or d.Name == "PlayerEntry_" .. id or d.Name == id) then
+                d.Visible = vis
+            end
+        end
+    end)
+end
+local function kickHide(plr)
+    if Kicked[plr] then return end
+    release(plr)
+    Kicked[plr] = { saved = {}, ch = nil }
+end
+local function unkick(plr)
+    local k = Kicked[plr]
+    if not k then return end
+    Kicked[plr] = nil
+    if k.ch then restoreSaved(k.saved, k.ch) end
+    listVisible(plr, true)
+end
+local kAcc = 0
+Updaters.kick = function(dt)
+    kAcc = kAcc + dt
+    if kAcc < 0.5 then return end
+    kAcc = 0
+    for plr, k in pairs(Kicked) do
+        if not plr.Parent then
+            Kicked[plr] = nil
+        else
+            local ch = plr.Character
+            if ch then
+                if k.ch ~= ch then k.saved = {} k.ch = ch end
+                hideInto(k.saved, ch)
+            end
+            listVisible(plr, false)
+        end
+    end
+end
+onCleanup(function() for plr in pairs(Kicked) do unkick(plr) end end)
+
+-- ================= /jail (ازرق فاتح) =================
+local Jailed = {}
+local JAIL_COL = Color3.fromRGB(120, 205, 255)
+local function cage(pos, gy, objs, solid)
+    local function bar(size, cf, shape, transp, col, mat)
+        local q = new("Part", {
+            Size = size, Shape = shape or Enum.PartType.Block, Color = col or JAIL_COL, Material = mat or Enum.Material.Neon, Transparency = transp or 0,
+            Anchored = true, CanCollide = solid or false, CanQuery = false, CanTouch = false, CFrame = cf,
+        }, FXF)
+        table.insert(objs, q)
+    end
+    for i = 0, 15 do
+        local ang = i / 16 * math.pi * 2
+        bar(Vector3.new(0.35, 10, 0.35), CFrame.new(pos.X + math.cos(ang) * 4.2, gy + 5, pos.Z + math.sin(ang) * 4.2))
+    end
+    local cap = Vector3.new(0.5, 9.6, 9.6)
+    bar(cap, CFrame.new(pos.X, gy + 10, pos.Z) * CFrame.Angles(0, 0, math.pi / 2), Enum.PartType.Cylinder)
+    bar(cap, CFrame.new(pos.X, gy + 0.25, pos.Z) * CFrame.Angles(0, 0, math.pi / 2), Enum.PartType.Cylinder)
+    bar(Vector3.new(0.3, 8.6, 8.6), CFrame.new(pos.X, gy + 5, pos.Z) * CFrame.Angles(0, 0, math.pi / 2), Enum.PartType.Cylinder, 0.35)
+    bar(Vector3.new(8.8, 10, 8.8), CFrame.new(pos.X, gy + 5, pos.Z), nil, 0.85, Color3.fromRGB(150, 215, 255), Enum.Material.Glass)
+end
+local function jail(plr)
+    if Jailed[plr] then return end
+    if plr == lp then
+        local root = getRoot()
+        if not root then return end
+        local objs = {}
+        local gy = groundAt(root.Position) or (root.Position.Y - 3)
+        cage(root.Position, gy, objs, true)
+        Jailed[plr] = { objs = objs }
+        return
+    end
+    local a = begin(plr, "jail")
+    if not a then return end
+    cage(a.cf.Position, groundAt(a.cf.Position) or (a.cf.Position.Y - 3), a.objs, false)
+    Jailed[plr] = { puppet = a }
+end
+local function unjail(plr)
+    local j = Jailed[plr]
+    if not j then return end
+    Jailed[plr] = nil
+    if j.objs then for _, o in ipairs(j.objs) do pcall(function() o:Destroy() end) end end
+    if j.puppet and Active[plr] == j.puppet then release(plr) end
+end
+local function unjailAll() for plr in pairs(Jailed) do unjail(plr) end end
+onCleanup(unjailAll)
+
+-- ================= /backroom =================
+local Back = { model = nil, spawn = nil, saved = nil, loading = false }
+local function stripAsset(h)
+    for _, d in ipairs(h:GetDescendants()) do
+        if d:IsA("LuaSourceContainer") or d:IsA("Sound") then pcall(function() d:Destroy() end) end
+    end
+end
+local function loadBackroom()
+    if Back.model and Back.model.Parent then return true end
+    if Back.loading then return false end
+    Back.loading = true
+    local objs
+    pcall(function() if game.GetObjects then objs = game:GetObjects("rbxassetid://" .. BACKROOM_ID) end end)
+    if not objs or #objs == 0 then
+        pcall(function()
+            local m = game:GetService("InsertService"):LoadAsset(BACKROOM_ID)
+            objs = m and m:GetChildren()
+        end)
+    end
+    Back.loading = false
+    if not objs or #objs == 0 then return false end
+    local holder = new("Model", { Name = "Kani_Backroom" })
+    for _, o in ipairs(objs) do o.Parent = holder end
+    stripAsset(holder)
+    for _, d in ipairs(holder:GetDescendants()) do
+        if d:IsA("BasePart") then d.Anchored = true d.CanCollide = true end
+    end
+    local fh = workspace.FallenPartsDestroyHeight
+    local y = (fh <= -450) and -330 or (fh + 120)
+    holder.Parent = FXF
+    holder:PivotTo(CFrame.new(0, y, 0))
+    local cf, size = holder:GetBoundingBox()
+    holder:PivotTo(holder:GetPivot() + Vector3.new(-cf.X, y - cf.Y, -cf.Z))
+    cf, size = holder:GetBoundingBox()
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Include
+    params.FilterDescendantsInstances = { holder }
+    local spawn
+    local offsets = { Vector3.new(0, 0, 0), Vector3.new(size.X * 0.25, 0, 0), Vector3.new(-size.X * 0.25, 0, 0), Vector3.new(0, 0, size.Z * 0.25), Vector3.new(0, 0, -size.Z * 0.25) }
+    for _, o in ipairs(offsets) do
+        local r = workspace:Raycast(Vector3.new(cf.X + o.X, cf.Y + size.Y / 2 + 2, cf.Z + o.Z), Vector3.new(0, -(size.Y + 10), 0), params)
+        if r then spawn = r.Position + Vector3.new(0, 3.5, 0) break end
+    end
+    if not spawn then
+        local plat = new("Part", { Size = Vector3.new(size.X, 2, size.Z), Anchored = true, Transparency = 1, Position = Vector3.new(cf.X, cf.Y - size.Y / 2 - 1, cf.Z) }, FXF)
+        spawn = Vector3.new(cf.X, cf.Y - size.Y / 2 + 3.5, cf.Z)
+    end
+    Back.model, Back.spawn = holder, spawn
+    return true
+end
+local function toBackroom(plr)
+    if not (Back.model and Back.model.Parent) then return end
+    if plr == lp then
+        local root = getRoot()
+        if not root then return end
+        if not Back.saved then Back.saved = root.CFrame end
+        root.CFrame = CFrame.new(Back.spawn)
+    else
+        local a = begin(plr, "backroom")
+        if not a then return end
+        a.clone:PivotTo(CFrame.new(Back.spawn + Vector3.new(rnd(-4, 4), 0, rnd(-4, 4))) * CFrame.Angles(0, rnd(0, 6.28), 0))
+    end
+end
+local function leaveBackroom()
+    local root = getRoot()
+    if root and Back.saved then root.CFrame = Back.saved end
+    Back.saved = nil
+    for plr, a in pairs(Active) do
+        if a.kind == "backroom" then release(plr) end
+    end
+end
+onCleanup(function()
+    leaveBackroom()
+    if Back.model then pcall(function() Back.model:Destroy() end) end
+end)
+
+-- ================= /skin (سكنات مضحكة) =================
+local function relpath(inst, root)
+    local names, c = {}, inst
+    while c and c ~= root do table.insert(names, 1, c.Name) c = c.Parent end
+    return table.concat(names, "/")
+end
+local SkinNames = { "Clown", "Giant Head", "Rubber Duck", "Rainbow Disco" }
+local function skin(plr)
+    local ch = plr.Character
+    if not ch then return end
+    local a = begin(plr, "skin")
+    if not a then return end
+    local real = {}
+    for _, d in ipairs(ch:GetDescendants()) do
+        if d:IsA("BasePart") then real[relpath(d, ch)] = d end
+    end
+    local c = a.clone
+    a.map = {}
+    local head, headReal
+    for _, d in ipairs(c:GetDescendants()) do
+        if d:IsA("BasePart") then
+            local r = real[relpath(d, c)]
+            if r then
+                table.insert(a.map, { c = d, r = r })
+                if d.Name == "Head" and d.Parent == c then head, headReal = d, r end
+            end
+        end
+    end
+    local function body(fn)
+        for _, m in ipairs(a.map) do
+            if m.c.Parent == c then fn(m.c, m.c.Name) end
+        end
+    end
+    local function mk(size, color, mat, shape)
+        return new("Part", {
+            Size = size, Color = color, Material = mat or Enum.Material.SmoothPlastic, Shape = shape or Enum.PartType.Block,
+            Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+        }, c)
+    end
+    local function extra(part, off) table.insert(a.map, { c = part, r = headReal, off = off }) end
+    local which = SkinNames[math.random(#SkinNames)]
+    if which == "Clown" then
+        body(function(p, n)
+            if n:find("Torso") then p.Color = Color3.fromRGB(255, 130, 0)
+            elseif n:find("Arm") or n:find("Hand") then p.Color = Color3.fromRGB(255, 220, 40)
+            elseif n:find("Leg") then p.Color = Color3.fromRGB(40, 120, 255)
+            elseif n:find("Foot") then p.Color = Color3.fromRGB(220, 40, 60) p.Size = p.Size * Vector3.new(1.4, 1, 1.8)
+            elseif n == "Head" then p.Color = Color3.fromRGB(255, 245, 245) end
+        end)
+        if head then
+            extra(mk(Vector3.new(0.45, 0.45, 0.45), Color3.fromRGB(255, 30, 40), Enum.Material.Neon, Enum.PartType.Ball), CFrame.new(0, -0.05, -0.62))
+            local spots = { Vector3.new(-0.7, 0.6, 0), Vector3.new(0.7, 0.6, 0), Vector3.new(0, 0.8, 0.5), Vector3.new(0, 0.8, -0.5), Vector3.new(0, 1, 0), Vector3.new(-0.35, 0.9, 0.3), Vector3.new(0.35, 0.9, -0.3) }
+            for i, s in ipairs(spots) do
+                extra(mk(Vector3.new(0.9, 0.9, 0.9), Color3.fromHSV(i / #spots, 0.9, 1), Enum.Material.SmoothPlastic, Enum.PartType.Ball), CFrame.new(s))
+            end
+        end
+    elseif which == "Giant Head" then
+        if head then head.Size = head.Size * 2.3 end
+    elseif which == "Rubber Duck" then
+        body(function(p, n)
+            p.Color = Color3.fromRGB(255, 215, 0)
+            if n == "Head" then p.Size = p.Size * 1.4 end
+        end)
+        for _, m in ipairs(a.map) do
+            if m.c.Parent and m.c.Parent:IsA("Accessory") then m.c.Transparency = 1 end
+        end
+        if head then extra(mk(Vector3.new(0.7, 0.25, 0.7), Color3.fromRGB(255, 130, 20)), CFrame.new(0, -0.15, -0.85)) end
+    else
+        a.rainbow = true
+    end
+    a.skinName = which
+end
+local rbT = 0
+Updaters.skin = function(dt)
+    rbT = rbT + dt
+    for plr, a in pairs(Active) do
+        if a.kind == "skin" then
+            if plr.Character ~= a.ch or not a.ch.Parent then
+                release(plr)
+            else
+                for i, m in ipairs(a.map) do
+                    if m.r.Parent then m.c.CFrame = m.off and (m.r.CFrame * m.off) or m.r.CFrame end
+                    if a.rainbow and m.c.Parent == a.clone then
+                        m.c.Color = Color3.fromHSV((rbT * 0.6 + i * 0.07) % 1, 0.9, 1)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- ================= /loop kill =================
+local Loop = { on = false, thread = nil }
+local resolveTargets
+local function setLoopKill(v)
+    Loop.on = v
+    if v and not Loop.thread then
+        Loop.thread = task.spawn(function()
+            while Loop.on and alive do
+                for _, p in ipairs(resolveTargets()) do
+                    if p and p.Parent then pcall(kill, p, 3) end
+                end
+                local t0 = os.clock()
+                while Loop.on and alive and os.clock() - t0 < 5 do task.wait(0.2) end
+            end
+            Loop.thread = nil
+        end)
+    end
+end
+
+-- ================= الاستهداف =================
+local Sel = { v = "Me" }
+resolveTargets = function()
+    local v = Sel.v
+    if v == T("me") then return { lp } end
+    if v == T("random") then
+        local l = Players:GetPlayers()
+        return { l[math.random(#l)] }
+    end
+    if v == T("all") then
+        local l = {}
+        for _, p in ipairs(Players:GetPlayers()) do if p ~= lp then table.insert(l, p) end end
+        return l
+    end
+    local p = Players:FindFirstChild(v)
+    return p and { p } or {}
+end
+local function runOn(fn)
+    local list = resolveTargets()
+    if #list == 0 then return false end
+    for _, p in ipairs(list) do
+        local ok, err = pcall(fn, p)
+        if not ok then warn("[Kani] " .. tostring(err)) end
+    end
+    return true
+end
+
+-- ================= ايفنتات =================
+local MapSaved = {}
+local function saveMapPart(p)
+    if not MapSaved[p] then MapSaved[p] = { anch = p.Anchored, cf = p.CFrame, tr = p.Transparency, cc = p.CanCollide } end
+end
+local function overlapParams()
+    local params = OverlapParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = exclusions()
+    return params
+end
+local function blast(pos, radius, power, limit)
+    local n = 0
+    for _, p in ipairs(workspace:GetPartBoundsInRadius(pos, radius, overlapParams())) do
+        if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 120 then
+            saveMapPart(p)
+            p.Anchored = false
+            local d = p.Position - pos
+            local dir = d.Magnitude > 0.1 and d.Unit or Vector3.new(0, 1, 0)
+            p.AssemblyLinearVelocity = dir * power + Vector3.new(0, power * 0.6, 0)
+            p.AssemblyAngularVelocity = Vector3.new(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8))
+            n = n + 1
+            if n >= (limit or 70) then break end
+        end
+    end
+end
+local function restoreMap()
+    for p, r in pairs(MapSaved) do
+        if p and p.Parent then
+            pcall(function()
+                p.AssemblyLinearVelocity = Vector3.zero
+                p.AssemblyAngularVelocity = Vector3.zero
+                p.Anchored = r.anch
+                p.CFrame = r.cf
+                p.Transparency = r.tr
+                p.CanCollide = r.cc
+            end)
+        end
+    end
+    MapSaved = {}
+end
+onCleanup(restoreMap)
+
+local LightSave
+local function saveLight()
+    if LightSave then return end
+    LightSave = {}
+    for _, p in ipairs({ "Ambient", "OutdoorAmbient", "Brightness", "ColorShift_Top", "ExposureCompensation", "FogEnd", "FogColor" }) do
+        local ok, v = pcall(function() return Lighting[p] end)
+        if ok then LightSave[p] = v end
+    end
+end
+local function restoreLight()
+    if not LightSave then return end
+    for p, v in pairs(LightSave) do pcall(function() Lighting[p] = v end) end
+    LightSave = nil
+end
+onCleanup(restoreLight)
+
+local Ev = { meteor = 0, quake = 0, hole = 0, storm = 0, disco = 0 }
+local Meteors = {}
+local meteorTimer, stormTimer, holeTimer, quakeTimer = 0, 0, 0, 0
+local hole = nil
+local discoBall = nil
+
+local function explosion(pos, r, col)
+    local s = new("Part", {
+        Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Color = col or Color3.fromRGB(255, 140, 40), Material = Enum.Material.Neon,
+        Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos, Transparency = 0.1,
+    }, FXF)
+    TweenService:Create(s, TweenInfo.new(0.6), { Size = Vector3.new(r * 2, r * 2, r * 2), Transparency = 1 }):Play()
+    Debris:AddItem(s, 0.8)
+    local em = new("ParticleEmitter", {
+        Color = ColorSequence.new(Color3.fromRGB(80, 70, 65)), Rate = 0, Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(20, 45),
+        SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 12) }),
+        Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) }),
+    }, s)
+    em:Emit(40)
+end
+
+local function spawnMeteor(center)
+    local size = rnd(6, 12)
+    local pos = center + Vector3.new(rnd(-110, 110), 260, rnd(-110, 110))
+    local part = new("Part", {
+        Shape = Enum.PartType.Ball, Size = Vector3.new(size, size, size), Color = Color3.fromRGB(255, 110, 20), Material = Enum.Material.Neon,
+        Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+    }, FXF)
+    new("Fire", { Size = 24, Heat = 25 }, part)
+    new("PointLight", { Color = Color3.fromRGB(255, 140, 40), Range = 40, Brightness = 4 }, part)
+    new("ParticleEmitter", {
+        Color = ColorSequence.new(Color3.fromRGB(255, 120, 30), Color3.fromRGB(60, 40, 40)), Rate = 60, Lifetime = NumberRange.new(1, 2),
+        Speed = NumberRange.new(0, 4), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) }),
+        Transparency = NumberSequence.new(0.3, 1), LightEmission = 0.8,
+    }, part)
+    table.insert(Meteors, { part = part, vel = Vector3.new(rnd(-30, 30), -150, rnd(-30, 30)), age = 0 })
+end
+
+local function stopHole()
+    if hole then pcall(function() hole.model:Destroy() end) hole = nil end
+end
+local function startHole()
+    stopHole()
+    local root = getRoot()
+    if not root then return end
+    local look = getCam().CFrame.LookVector
+    local pos = root.Position + Vector3.new(look.X, 0, look.Z).Unit * 55 + Vector3.new(0, 22, 0)
+    local m = new("Model", { Name = "Kani_Hole" }, FXF)
+    local core = new("Part", {
+        Shape = Enum.PartType.Ball, Size = Vector3.new(10, 10, 10), Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic,
+        Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+    }, m)
+    local ring = new("Part", {
+        Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 22, 22), Color = Color3.fromRGB(170, 90, 255), Material = Enum.Material.Neon,
+        Transparency = 0.35, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+    }, m)
+    new("PointLight", { Color = Color3.fromRGB(170, 90, 255), Range = 50, Brightness = 3 }, core)
+    new("ParticleEmitter", {
+        Color = ColorSequence.new(Color3.fromRGB(190, 120, 255)), Rate = 80, Lifetime = NumberRange.new(0.8, 1.4), Speed = NumberRange.new(-20, -10),
+        SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new(0.8), Transparency = NumberSequence.new(0, 1), LightEmission = 1,
+    }, core)
+    hole = { model = m, core = core, ring = ring, pos = pos }
+end
+
+local function bolt(pos)
+    local gy = groundAt(pos) or pos.Y
+    local b = new("Part", {
+        Size = Vector3.new(1, 260, 1), Color = WHITE, Material = Enum.Material.Neon, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+        CFrame = CFrame.new(pos.X, gy + 130, pos.Z),
+    }, FXF)
+    TweenService:Create(b, TweenInfo.new(0.35), { Transparency = 1, Size = Vector3.new(0.1, 260, 0.1) }):Play()
+    Debris:AddItem(b, 0.5)
+    pcall(function()
+        Lighting.ExposureCompensation = 1.6
+        TweenService:Create(Lighting, TweenInfo.new(0.4), { ExposureCompensation = -0.4 }):Play()
+    end)
+    blast(Vector3.new(pos.X, gy, pos.Z), 12, 45, 25)
+end
+
+local function startEvent(name, secs)
+    Ev[name] = os.clock() + secs
+    if name == "storm" or name == "disco" then
+        saveLight()
+    end
+    if name == "storm" then
+        pcall(function()
+            TweenService:Create(Lighting, TweenInfo.new(1.5), {
+                Ambient = Color3.fromRGB(25, 28, 40), OutdoorAmbient = Color3.fromRGB(35, 40, 55), Brightness = 0.6, ExposureCompensation = -0.4,
+                FogEnd = 400, FogColor = Color3.fromRGB(30, 34, 46),
+            }):Play()
+        end)
+    end
+    if name == "disco" then
+        local root = getRoot()
+        if root then
+            discoBall = new("Part", {
+                Shape = Enum.PartType.Ball, Size = Vector3.new(5, 5, 5), Material = Enum.Material.Neon, Color = WHITE, Anchored = true,
+                CanCollide = false, CanQuery = false, CanTouch = false, Position = root.Position + Vector3.new(0, 28, 0),
+            }, FXF)
+            new("PointLight", { Range = 60, Brightness = 4 }, discoBall)
+        end
+    end
+    if name == "hole" then startHole() end
+end
+
+Updaters.events = function(dt)
+    local now = os.clock()
+    local root = getRoot()
+    local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+    -- نيازك
+    if now < Ev.meteor and root then
+        meteorTimer = meteorTimer - dt
+        if meteorTimer <= 0 then meteorTimer = rnd(0.25, 0.55) spawnMeteor(root.Position) end
+    end
+    local ex = exclusions()
+    local params = RaycastParams.new()
+    params.FilterType = Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances = ex
+    for i = #Meteors, 1, -1 do
+        local m = Meteors[i]
+        m.age = m.age + dt
+        local step = m.vel * dt
+        local r = workspace:Raycast(m.part.Position, step * 1.4, params)
+        if r then
+            explosion(r.Position, 26)
+            blast(r.Position, 24, 95)
+            m.part:Destroy()
+            table.remove(Meteors, i)
+        elseif m.age > 9 or m.part.Position.Y < -400 then
+            m.part:Destroy()
+            table.remove(Meteors, i)
+        else
+            m.part.Position = m.part.Position + step
+        end
+    end
+    -- زلزال
+    if now < Ev.quake then
+        if hum then hum.CameraOffset = Vector3.new(rnd(-0.5, 0.5), rnd(-0.4, 0.4), 0) end
+        quakeTimer = quakeTimer - dt
+        if quakeTimer <= 0 and root then
+            quakeTimer = 0.35
+            local n = 0
+            for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, 70, overlapParams())) do
+                if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 30 then
+                    saveMapPart(p)
+                    p.Anchored = false
+                    p.AssemblyLinearVelocity = Vector3.new(rnd(-6, 6), rnd(12, 24), rnd(-6, 6))
+                    n = n + 1
+                    if n >= 14 then break end
+                end
+            end
+        end
+    elseif Ev.quake ~= 0 then
+        Ev.quake = 0
+        if hum then hum.CameraOffset = Vector3.zero end
+    end
+    -- ثقب اسود
+    if hole then
+        if now < Ev.hole then
+            hole.ring.CFrame = CFrame.new(hole.pos) * CFrame.Angles(now * 2, 0, math.pi / 2)
+            holeTimer = holeTimer - dt
+            if holeTimer <= 0 then
+                holeTimer = 0.1
+                local n = 0
+                for _, p in ipairs(workspace:GetPartBoundsInRadius(hole.pos, 75, overlapParams())) do
+                    if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 100 then
+                        local d = hole.pos - p.Position
+                        saveMapPart(p)
+                        if d.Magnitude < 6 then
+                            p.Anchored = true
+                            p.Transparency = 1
+                            p.CanCollide = false
+                        else
+                            p.Anchored = false
+                            p.AssemblyLinearVelocity = d.Unit * 70
+                        end
+                        n = n + 1
+                        if n >= 60 then break end
+                    end
+                end
+            end
+        else
+            stopHole()
+        end
+    end
+    -- عاصفة
+    if now < Ev.storm and root then
+        stormTimer = stormTimer - dt
+        if stormTimer <= 0 then
+            stormTimer = rnd(0.6, 1.8)
+            bolt(root.Position + Vector3.new(rnd(-110, 110), 0, rnd(-110, 110)))
+        end
+    elseif Ev.storm ~= 0 then
+        Ev.storm = 0
+        if Ev.disco == 0 or now >= Ev.disco then restoreLight() end
+    end
+    -- ديسكو
+    if now < Ev.disco then
+        local h = (now * 0.4) % 1
+        local col = Color3.fromHSV(h, 0.85, 1)
+        pcall(function()
+            Lighting.Ambient = Color3.fromHSV(h, 0.6, 0.7)
+            Lighting.OutdoorAmbient = Color3.fromHSV((h + 0.3) % 1, 0.6, 0.7)
+            Lighting.ColorShift_Top = col
+        end)
+        if discoBall and discoBall.Parent then
+            discoBall.Color = col
+            local l = discoBall:FindFirstChildOfClass("PointLight")
+            if l then l.Color = col end
+            if root then discoBall.Position = root.Position + Vector3.new(0, 28, 0) end
+        end
+    elseif Ev.disco ~= 0 then
+        Ev.disco = 0
+        if discoBall then discoBall:Destroy() discoBall = nil end
+        if Ev.storm == 0 or now >= Ev.storm then restoreLight() end
+    end
+end
+onCleanup(function()
+    stopHole()
+    local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+    if hum then hum.CameraOffset = Vector3.zero end
+end)
+
+connect(RunService.Heartbeat, function(dt)
+    for _, fn in pairs(Updaters) do
+        local ok, err = pcall(fn, dt)
+        if not ok and not genv.KaniWarned then genv.KaniWarned = true warn("[Kani] " .. tostring(err)) end
+    end
+end)
+
+-- ================= اختيار اللغة =================
+local function showLangPicker(onPick)
+    local gui = new("ScreenGui", { Name = "Kani_Lang", ResetOnSpawn = false, DisplayOrder = 1000, IgnoreGuiInset = true }, guiParent())
+    onCleanup(function() pcall(function() gui:Destroy() end) end)
+    local card = new("CanvasGroup", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 170),
+        BackgroundColor3 = Color3.fromRGB(16, 14, 32), BackgroundTransparency = 0.1, BorderSizePixel = 0, GroupTransparency = 1,
+    }, gui)
+    corner(card, 18)
+    new("UIStroke", { Color = ACC, Thickness = 2 }, card)
+    new("TextLabel", {
+        Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Text = S.en.pick,
+        Font = Enum.Font.GothamBold, TextSize = 17, TextColor3 = WHITE,
+    }, card)
+    local function btn(x, flag, name, lang)
+        local b = new("TextButton", {
+            Position = UDim2.new(x, x == 0 and 18 or -18, 0, 56), AnchorPoint = Vector2.new(x, 0), Size = UDim2.new(0.5, -27, 0, 90),
+            BackgroundColor3 = Color3.fromRGB(60, 48, 130), BackgroundTransparency = 0.2, BorderSizePixel = 0, Text = flag .. "\n" .. name,
+            Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = WHITE, AutoButtonColor = false,
+        }, card)
+        corner(b, 14)
+        b.MouseButton1Click:Connect(function()
+            State.lang = lang
+            TweenService:Create(card, TweenInfo.new(0.25), { GroupTransparency = 1 }):Play()
+            task.wait(0.28)
+            gui:Destroy()
+            onPick()
+        end)
+    end
+    btn(0, "🇸🇦", "عربي", "ar")
+    btn(1, "🇺🇸", "English", "en")
+    TweenService:Create(card, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
+end
+
+-- ================= WindUI =================
+local function loadWindUI()
+    local urls = {
+        "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+        "https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+    }
+    for _, u in ipairs(urls) do
+        local ok, lib = pcall(function() return loadstring(game:HttpGet(u))() end)
+        if ok and type(lib) == "table" then return lib end
+    end
+    return nil
+end
+
+local WindUI, Window
+local function notify(text)
+    pcall(function() WindUI:Notify({ Title = "Kani Admin", Content = text, Duration = 3 }) end)
+end
+
+local function playerValues()
+    local v = { T("me"), T("random"), T("all") }
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp then table.insert(v, p.Name) end
+    end
+    return v
+end
+
+local function buildWindow()
+    Window = WindUI:CreateWindow({
+        Title = "Kani Admin", Icon = "shield", Author = "Kani", Folder = "KaniAdmin",
+        Size = UDim2.fromOffset(580, 440), Theme = "Dark", Resizable = false,
+    })
+    pcall(function() Window:SetToggleKey(Enum.KeyCode.RightShift) end)
+
+    -- Welcome
+    local tW = Window:Tab({ Title = T("welcome"), Icon = "sparkles" })
+    tW:Paragraph({ Title = T("w_title"), Desc = T("w_text") .. (T("w_text2") ~= "" and ("\n" .. T("w_text2")) or "") })
+
+    -- Admin
+    local tA = Window:Tab({ Title = T("admin"), Icon = "shield" })
+    Sel.v = T("me")
+    local dd
+    dd = tA:Dropdown({
+        Title = T("target"), Values = playerValues(), Value = T("me"),
+        Callback = function(v)
+            if type(v) == "table" then v = v.Title or v[1] end
+            Sel.v = v
+        end,
+    })
+    local function refreshPlayers()
+        pcall(function() dd:Refresh(playerValues()) end)
+    end
+    tA:Button({ Title = T("refresh"), Callback = refreshPlayers })
+    connect(Players.PlayerAdded, function() task.wait(1) refreshPlayers() end)
+    connect(Players.PlayerRemoving, function() task.wait(0.5) refreshPlayers() end)
+
+    local function need(fn)
+        return function()
+            if not runOn(fn) then notify(T("nobody")) end
+        end
+    end
+    tA:Button({ Title = "/kill", Callback = need(function(p) kill(p) end) })
+    tA:Button({ Title = "/kick", Callback = need(function(p) kickHide(p) end) })
+    tA:Button({ Title = "/unkick", Callback = function() for plr in pairs(Kicked) do unkick(plr) end end })
+    tA:Toggle({
+        Title = "/jail", Value = false,
+        Callback = function(v)
+            if v then
+                if not runOn(function(p) jail(p) end) then notify(T("nobody")) end
+            else
+                unjailAll()
+            end
+        end,
+    })
+    tA:Button({
+        Title = "/backroom",
+        Callback = function()
+            task.spawn(function()
+                if not loadBackroom() then notify(T("bk_fail")) return end
+                if not runOn(function(p) toBackroom(p) end) then notify(T("nobody")) end
+            end)
+        end,
+    })
+    tA:Button({ Title = "/unbackroom", Callback = function() leaveBackroom() notify(T("bk_out")) end })
+    tA:Button({ Title = "/kill Plus", Callback = need(function(p) killPlus(p) end) })
+    tA:Button({ Title = "/skin", Callback = need(function(p) skin(p) end) })
+    tA:Toggle({ Title = "/loop kill", Value = false, Callback = function(v) setLoopKill(v) end })
+
+    -- Event
+    local tE = Window:Tab({ Title = T("event"), Icon = "zap" })
+    tE:Button({ Title = "/meteor event", Callback = function() startEvent("meteor", 16) end })
+    tE:Button({ Title = "/earthquake event", Callback = function() startEvent("quake", 12) end })
+    tE:Button({ Title = "/blackhole event", Callback = function() startEvent("hole", 14) end })
+    tE:Button({ Title = "/storm event", Callback = function() startEvent("storm", 22) end })
+    tE:Button({ Title = "/disco event", Callback = function() startEvent("disco", 22) end })
+    tE:Button({
+        Title = "/restore map",
+        Callback = function()
+            for _, k in ipairs({ "meteor", "quake", "hole", "storm", "disco" }) do Ev[k] = 0 end
+            for i = #Meteors, 1, -1 do pcall(function() Meteors[i].part:Destroy() end) table.remove(Meteors, i) end
+            stopHole()
+            restoreMap()
+            restoreLight()
+        end,
+    })
+
+    -- Settings
+    local tS = Window:Tab({ Title = T("settings"), Icon = "settings" })
+    local names = {}
+    pcall(function() for n in pairs(WindUI:GetThemes()) do table.insert(names, n) end end)
+    if #names == 0 then names = { "Dark", "Light", "Red", "Indigo", "Violet", "Sky", "Amber", "Emerald", "Rose", "Plant" } end
+    table.sort(names)
+    tS:Dropdown({
+        Title = T("theme"), Values = names, Value = "Dark",
+        Callback = function(v)
+            if type(v) == "table" then v = v.Title or v[1] end
+            pcall(function() WindUI:SetTheme(v) end)
+        end,
+    })
+    tS:Dropdown({
+        Title = T("language"), Values = { "English", "العربية" }, Value = State.lang == "ar" and "العربية" or "English",
+        Callback = function(v)
+            if type(v) == "table" then v = v.Title or v[1] end
+            local want = (v == "العربية") and "ar" or "en"
+            if want ~= State.lang then
+                State.lang = want
+                pcall(function() Window:Destroy() end)
+                task.wait(0.3)
+                buildWindow()
+            end
+        end,
+    })
+end
+
+-- ================= التنظيف والتشغيل =================
+genv.KaniUnload = function()
+    alive = false
+    Loop.on = false
+    unjailAll()
+    for _, fn in ipairs(cleanups) do pcall(fn) end
+    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    pcall(function() if Window then Window:Destroy() end end)
+    conns, cleanups = {}, {}
+    genv.KaniUnload = nil
+end
+
+showLangPicker(function()
+    WindUI = loadWindUI()
+    if not WindUI then
+        warn("[Kani] " .. T("loading_fail"))
+        pcall(function()
+            game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Kani Admin", Text = T("loading_fail"), Duration = 8 })
+        end)
+        return
+    end
+    local ok, err = pcall(buildWindow)
+    if not ok then warn("[Kani] " .. tostring(err)) end
+end)
