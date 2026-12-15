@@ -1,0 +1,828 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("AdamHubGui") then
+	playerGui.AdamHubGui:Destroy()
+end
+
+-- ================= الحالة والإعدادات =================
+local currentLang = "ar"
+local creatorText = "🌒 صانع سكريبتات Adam🌒"
+
+local aimTargetEnabled = false
+local aimRandomEnabled = false
+local aimNearestEnabled = false
+local selectedAimPlayer = nil
+local currentRandomAimTarget = nil
+local lastRandomAimSwitch = 0
+
+local espAllEnabled = false
+local espRandomEnabled = false
+local espNearestEnabled = false
+local selectedEspColorMode = "blue" -- blue, red, green, purple, rainbow
+local currentRandomEspTarget = nil
+local lastRandomEspSwitch = 0
+
+local espObjects = {} -- [player] = { highlight = Highlight, billboard = BillboardGui, label = TextLabel }
+
+local colorPresets = {
+	blue = Color3.fromRGB(0, 170, 255),
+	red = Color3.fromRGB(255, 65, 85),
+	green = Color3.fromRGB(50, 220, 120),
+	purple = Color3.fromRGB(165, 85, 255),
+	rainbow = Color3.fromRGB(255, 255, 255)
+}
+
+local translations = {
+	ar = {
+		chooseLangTitle = "اختر لغتك • Choose Language",
+		arBtn = "العربية",
+		enBtn = "English",
+		aimTab = "إيم بوت",
+		espTab = "كشف اللاعبين ESP",
+		selectPlayerLabel = "اختيار لاعب:",
+		noPlayerSelected = "لم يتم اختيار لاعب",
+		toggleTargetAim = "إيم بوت اللاعب المحدد",
+		toggleRandomAim = "إيم بوت لاعب عشوائي",
+		toggleNearestAim = "إيم بوت لاعب قريب",
+		colorLabel = "اختر لون ESP:",
+		colBlue = "أزرق",
+		colRed = "أحمر",
+		colGreen = "أخضر",
+		colPurple = "بنفسجي",
+		colRainbow = "قوس قزح",
+		toggleAllEsp = "ESP جميع اللاعبين",
+		toggleRandomEsp = "ESP لاعب عشوائي",
+		toggleNearestEsp = "ESP لاعب قريب",
+		onState = "مشغل",
+		offState = "معطل",
+		switchLangBtn = "English / العربية",
+		refreshBtn = "تحديث اللاعبين"
+	},
+	en = {
+		chooseLangTitle = "Choose Your Language • اختر لغتك",
+		arBtn = "العربية",
+		enBtn = "English",
+		aimTab = "Aimbot",
+		espTab = "Player ESP",
+		selectPlayerLabel = "Select Player:",
+		noPlayerSelected = "No player selected",
+		toggleTargetAim = "Target Player Aimbot",
+		toggleRandomAim = "Random Player Aimbot",
+		toggleNearestAim = "Nearest Player Aimbot",
+		colorLabel = "Choose ESP Color:",
+		colBlue = "Blue",
+		colRed = "Red",
+		colGreen = "Green",
+		colPurple = "Purple",
+		colRainbow = "Rainbow",
+		toggleAllEsp = "ESP All Players",
+		toggleRandomEsp = "ESP Random Player",
+		toggleNearestEsp = "ESP Nearest Player",
+		onState = "ON",
+		offState = "OFF",
+		switchLangBtn = "العربية / English",
+		refreshBtn = "Refresh Players"
+	}
+}
+
+local function tr(key)
+	return translations[currentLang][key] or key
+end
+
+local function getActiveEspColor()
+	if selectedEspColorMode == "rainbow" then
+		local hue = (tick() * 0.25) % 1
+		return Color3.fromHSV(hue, 1, 1)
+	end
+	return colorPresets[selectedEspColorMode] or Color3.fromRGB(0, 170, 255)
+end
+
+-- ================= الواجهة الأساسية =================
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AdamHubGui"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+-- شاشة اختيار اللغة بأنيميشن
+local langOverlay = Instance.new("Frame")
+langOverlay.Name = "LanguageOverlay"
+langOverlay.Size = UDim2.new(0, 340, 0, 190)
+langOverlay.Position = UDim2.new(0.5, -170, 0.35, -95)
+langOverlay.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+langOverlay.BorderSizePixel = 0
+langOverlay.Parent = screenGui
+
+local langCorner = Instance.new("UICorner")
+langCorner.CornerRadius = UDim2.new(0, 16)
+langCorner.Parent = langOverlay
+
+local langStroke = Instance.new("UIStroke")
+langStroke.Color = Color3.fromRGB(0, 170, 255)
+langStroke.Thickness = 2
+langStroke.Parent = langOverlay
+
+local langTitle = Instance.new("TextLabel")
+langTitle.Size = UDim2.new(1, -20, 0, 46)
+langTitle.Position = UDim2.new(0, 10, 0, 14)
+langTitle.BackgroundTransparency = 1
+langTitle.Text = tr("chooseLangTitle")
+langTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+langTitle.TextSize = 16
+langTitle.Font = Enum.Font.GothamBold
+langTitle.Parent = langOverlay
+
+local arChoiceBtn = Instance.new("TextButton")
+arChoiceBtn.Size = UDim2.new(0, 140, 0, 48)
+arChoiceBtn.Position = UDim2.new(0.5, -148, 0, 86)
+arChoiceBtn.BackgroundColor3 = Color3.fromRGB(35, 110, 210)
+arChoiceBtn.Text = tr("arBtn")
+arChoiceBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+arChoiceBtn.TextSize = 15
+arChoiceBtn.Font = Enum.Font.GothamBold
+arChoiceBtn.Parent = langOverlay
+
+local arCorner = Instance.new("UICorner")
+arCorner.CornerRadius = UDim2.new(0, 10)
+arCorner.Parent = arChoiceBtn
+
+local enChoiceBtn = Instance.new("TextButton")
+enChoiceBtn.Size = UDim2.new(0, 140, 0, 48)
+enChoiceBtn.Position = UDim2.new(0.5, 8, 0, 86)
+enChoiceBtn.BackgroundColor3 = Color3.fromRGB(45, 50, 65)
+enChoiceBtn.Text = tr("enBtn")
+enChoiceBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+enChoiceBtn.TextSize = 15
+enChoiceBtn.Font = Enum.Font.GothamBold
+enChoiceBtn.Parent = langOverlay
+
+local enCorner = Instance.new("UICorner")
+enCorner.CornerRadius = UDim2.new(0, 10)
+enCorner.Parent = enChoiceBtn
+
+-- إظهار شاشة اللغة بأنيميشن دخول
+langOverlay.Position = UDim2.new(0.5, -170, 0.25, -95)
+TweenService:Create(langOverlay, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+	Position = UDim2.new(0.5, -170, 0.5, -95)
+}):Play()
+
+-- النافذة الرئيسية (مخفية لحين اختيار اللغة)
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 460, 0, 355)
+mainFrame.Position = UDim2.new(0.5, -230, 0.65, -177)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = false
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim2.new(0, 14)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(0, 170, 255)
+mainStroke.Thickness = 1.8
+mainStroke.Parent = mainFrame
+
+-- شريط العلوي + اسم الصانع
+local headerFrame = Instance.new("Frame")
+headerFrame.Size = UDim2.new(1, 0, 0, 56)
+headerFrame.BackgroundColor3 = Color3.fromRGB(26, 29, 38)
+headerFrame.BorderSizePixel = 0
+headerFrame.Parent = mainFrame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim2.new(0, 14)
+headerCorner.Parent = headerFrame
+
+local creatorLabel = Instance.new("TextLabel")
+creatorLabel.Size = UDim2.new(1, -135, 1, 0)
+creatorLabel.Position = UDim2.new(0, 14, 0, 0)
+creatorLabel.BackgroundTransparency = 1
+creatorLabel.Text = creatorText
+creatorLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+creatorLabel.TextSize = 15
+creatorLabel.Font = Enum.Font.GothamBold
+creatorLabel.TextXAlignment = Enum.TextXAlignment.Left
+creatorLabel.Parent = headerFrame
+
+local quickLangBtn = Instance.new("TextButton")
+quickLangBtn.Size = UDim2.new(0, 84, 0, 30)
+quickLangBtn.Position = UDim2.new(1, -124, 0.5, -15)
+quickLangBtn.BackgroundColor3 = Color3.fromRGB(40, 45, 60)
+quickLangBtn.Text = tr("switchLangBtn")
+quickLangBtn.TextColor3 = Color3.fromRGB(220, 230, 255)
+quickLangBtn.TextSize = 10
+quickLangBtn.Font = Enum.Font.GothamBold
+quickLangBtn.Parent = headerFrame
+
+local quickLangCorner = Instance.new("UICorner")
+quickLangCorner.CornerRadius = UDim2.new(0, 8)
+quickLangCorner.Parent = quickLangBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 30, 0, 30)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -15)
+closeBtn.BackgroundColor3 = Color3.fromRGB(210, 55, 70)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+closeBtn.TextSize = 13
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.Parent = headerFrame
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim2.new(0, 8)
+closeCorner.Parent = closeBtn
+
+-- أزرار الأقسام
+local tabsRow = Instance.new("Frame")
+tabsRow.Size = UDim2.new(1, -20, 0, 34)
+tabsRow.Position = UDim2.new(0, 10, 0, 64)
+tabsRow.BackgroundTransparency = 1
+tabsRow.Parent = mainFrame
+
+local aimTabBtn = Instance.new("TextButton")
+aimTabBtn.Size = UDim2.new(0.49, 0, 1, 0)
+aimTabBtn.Position = UDim2.new(0, 0, 0, 0)
+aimTabBtn.BackgroundColor3 = Color3.fromRGB(0, 145, 230)
+aimTabBtn.Text = tr("aimTab")
+aimTabBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimTabBtn.TextSize = 13
+aimTabBtn.Font = Enum.Font.GothamBold
+aimTabBtn.Parent = tabsRow
+
+local aimTabCorner = Instance.new("UICorner")
+aimTabCorner.CornerRadius = UDim2.new(0, 8)
+aimTabCorner.Parent = aimTabBtn
+
+local espTabBtn = Instance.new("TextButton")
+espTabBtn.Size = UDim2.new(0.49, 0, 1, 0)
+espTabBtn.Position = UDim2.new(0.51, 0, 0, 0)
+espTabBtn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+espTabBtn.Text = tr("espTab")
+espTabBtn.TextColor3 = Color3.fromRGB(210, 215, 225)
+espTabBtn.TextSize = 13
+espTabBtn.Font = Enum.Font.GothamBold
+espTabBtn.Parent = tabsRow
+
+local espTabCorner = Instance.new("UICorner")
+espTabCorner.CornerRadius = UDim2.new(0, 8)
+espTabCorner.Parent = espTabBtn
+
+-- حاوية محتوى الأقسام
+local pagesHolder = Instance.new("Frame")
+pagesHolder.Size = UDim2.new(1, -20, 1, -110)
+pagesHolder.Position = UDim2.new(0, 10, 0, 104)
+pagesHolder.BackgroundTransparency = 1
+pagesHolder.Parent = mainFrame
+
+-- ================= القسم الأول: إيم بوت =================
+local aimPage = Instance.new("Frame")
+aimPage.Size = UDim2.new(1, 0, 1, 0)
+aimPage.BackgroundTransparency = 1
+aimPage.Visible = true
+aimPage.Parent = pagesHolder
+
+local selectPlayerHeader = Instance.new("TextLabel")
+selectPlayerHeader.Size = UDim2.new(0.68, 0, 0, 22)
+selectPlayerHeader.Position = UDim2.new(0, 0, 0, 0)
+selectPlayerHeader.BackgroundTransparency = 1
+selectPlayerHeader.Text = tr("selectPlayerLabel") .. " " .. tr("noPlayerSelected")
+selectPlayerHeader.TextColor3 = Color3.fromRGB(130, 210, 255)
+selectPlayerHeader.TextSize = 12
+selectPlayerHeader.Font = Enum.Font.GothamBold
+selectPlayerHeader.TextXAlignment = Enum.TextXAlignment.Left
+selectPlayerHeader.Parent = aimPage
+
+local refreshPlayersBtn = Instance.new("TextButton")
+refreshPlayersBtn.Size = UDim2.new(0.3, 0, 0, 22)
+refreshPlayersBtn.Position = UDim2.new(0.7, 0, 0, 0)
+refreshPlayersBtn.BackgroundColor3 = Color3.fromRGB(42, 47, 60)
+refreshPlayersBtn.Text = tr("refreshBtn")
+refreshPlayersBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+refreshPlayersBtn.TextSize = 10
+refreshPlayersBtn.Font = Enum.Font.GothamBold
+refreshPlayersBtn.Parent = aimPage
+
+local refreshCorner = Instance.new("UICorner")
+refreshCorner.CornerRadius = UDim2.new(0, 6)
+refreshCorner.Parent = refreshPlayersBtn
+
+local playersListFrame = Instance.new("ScrollingFrame")
+playersListFrame.Size = UDim2.new(1, 0, 0, 74)
+playersListFrame.Position = UDim2.new(0, 0, 0, 26)
+playersListFrame.BackgroundColor3 = Color3.fromRGB(24, 27, 35)
+playersListFrame.BorderSizePixel = 0
+playersListFrame.ScrollBarThickness = 4
+playersListFrame.Parent = aimPage
+
+local playersListCorner = Instance.new("UICorner")
+playersListCorner.CornerRadius = UDim2.new(0, 8)
+playersListCorner.Parent = playersListFrame
+
+local playersListLayout = Instance.new("UIListLayout")
+playersListLayout.Padding = UDim.new(0, 4)
+playersListLayout.Parent = playersListFrame
+
+local function makeToggleRow(parent, yPos, labelText)
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 38)
+	row.Position = UDim2.new(0, 0, 0, yPos)
+	row.BackgroundColor3 = Color3.fromRGB(26, 29, 38)
+	row.BorderSizePixel = 0
+	row.Parent = parent
+
+	local rc = Instance.new("UICorner")
+	rc.CornerRadius = UDim2.new(0, 8)
+	rc.Parent = row
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.65, -10, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(240, 245, 255)
+	lbl.TextSize = 12
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Size = UDim2.new(0.32, 0, 0, 28)
+	toggleBtn.Position = UDim2.new(0.66, 0, 0.5, -14)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(160, 45, 55)
+	toggleBtn.Text = tr("offState")
+	toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	toggleBtn.TextSize = 11
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.Parent = row
+
+	local tc = Instance.new("UICorner")
+	tc.CornerRadius = UDim2.new(0, 6)
+	tc.Parent = toggleBtn
+
+	return lbl, toggleBtn
+end
+
+local targetAimLbl, targetAimToggleBtn = makeToggleRow(aimPage, 108, tr("toggleTargetAim"))
+local randomAimLbl, randomAimToggleBtn = makeToggleRow(aimPage, 153, tr("toggleRandomAim"))
+local nearestAimLbl, nearestAimToggleBtn = makeToggleRow(aimPage, 198, tr("toggleNearestAim"))
+
+-- ================= القسم الثاني: كشف اللاعبين ESP =================
+local espPage = Instance.new("Frame")
+espPage.Size = UDim2.new(1, 0, 1, 0)
+espPage.BackgroundTransparency = 1
+espPage.Visible = false
+espPage.Parent = pagesHolder
+
+local colorTitleLbl = Instance.new("TextLabel")
+colorTitleLbl.Size = UDim2.new(1, 0, 0, 20)
+colorTitleLbl.Position = UDim2.new(0, 0, 0, 0)
+colorTitleLbl.BackgroundTransparency = 1
+colorTitleLbl.Text = tr("colorLabel")
+colorTitleLbl.TextColor3 = Color3.fromRGB(160, 220, 255)
+colorTitleLbl.TextSize = 12
+colorTitleLbl.Font = Enum.Font.GothamBold
+colorTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+colorTitleLbl.Parent = espPage
+
+local colorsBar = Instance.new("Frame")
+colorsBar.Size = UDim2.new(1, 0, 0, 32)
+colorsBar.Position = UDim2.new(0, 0, 0, 22)
+colorsBar.BackgroundTransparency = 1
+colorsBar.Parent = espPage
+
+local colorsLayout = Instance.new("UIListLayout")
+colorsLayout.FillDirection = Enum.FillDirection.Horizontal
+colorsLayout.Padding = UDim.new(0, 6)
+colorsLayout.Parent = colorsBar
+
+local function createColorBtn(modeKey, labelKey, bgCol)
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(0, 82, 1, 0)
+	btn.BackgroundColor3 = bgCol
+	btn.Text = tr(labelKey)
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.TextSize = 11
+	btn.Font = Enum.Font.GothamBold
+	btn.Parent = colorsBar
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 7)
+	c.Parent = btn
+
+	btn.MouseButton1Click:Connect(function()
+		selectedEspColorMode = modeKey
+	end)
+
+	return btn
+end
+
+local btnBlue = createColorBtn("blue", "colBlue", Color3.fromRGB(0, 140, 235))
+local btnRed = createColorBtn("red", "colRed", Color3.fromRGB(215, 50, 70))
+local btnGreen = createColorBtn("green", "colGreen", Color3.fromRGB(35, 185, 95))
+local btnPurple = createColorBtn("purple", "colPurple", Color3.fromRGB(135, 65, 225))
+local btnRainbow = createColorBtn("rainbow", "colRainbow", Color3.fromRGB(65, 65, 85))
+
+local allEspLbl, allEspToggleBtn = makeToggleRow(espPage, 66, tr("toggleAllEsp"))
+local randomEspLbl, randomEspToggleBtn = makeToggleRow(espPage, 114, tr("toggleRandomEsp"))
+local nearestEspLbl, nearestEspToggleBtn = makeToggleRow(espPage, 162, tr("toggleNearestEsp"))
+
+-- ================= دوال تحديث الحالة واللغة =================
+local function paintToggleButton(btn, isEnabled)
+	if isEnabled then
+		btn.BackgroundColor3 = Color3.fromRGB(35, 185, 95)
+		btn.Text = tr("onState")
+	else
+		btn.BackgroundColor3 = Color3.fromRGB(160, 45, 55)
+		btn.Text = tr("offState")
+	end
+end
+
+local function refreshAllToggleLabels()
+	paintToggleButton(targetAimToggleBtn, aimTargetEnabled)
+	paintToggleButton(randomAimToggleBtn, aimRandomEnabled)
+	paintToggleButton(nearestAimToggleBtn, aimNearestEnabled)
+	paintToggleButton(allEspToggleBtn, espAllEnabled)
+	paintToggleButton(randomEspToggleBtn, espRandomEnabled)
+	paintToggleButton(nearestEspToggleBtn, espNearestEnabled)
+end
+
+local function updateSelectedPlayerText()
+	if selectedAimPlayer and selectedAimPlayer.Parent == Players then
+		selectPlayerHeader.Text = tr("selectPlayerLabel") .. " " .. selectedAimPlayer.DisplayName .. " (@" .. selectedAimPlayer.Name .. ")"
+	else
+		selectedAimPlayer = nil
+		selectPlayerHeader.Text = tr("selectPlayerLabel") .. " " .. tr("noPlayerSelected")
+	end
+end
+
+local function rebuildPlayersList()
+	for _, item in ipairs(playersListFrame:GetChildren()) do
+		if item:IsA("TextButton") then
+			item:Destroy()
+		end
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= localPlayer then
+			local pBtn = Instance.new("TextButton")
+			pBtn.Size = UDim2.new(1, -8, 0, 26)
+			pBtn.BackgroundColor3 = (selectedAimPlayer == plr) and Color3.fromRGB(0, 120, 200) or Color3.fromRGB(36, 40, 52)
+			pBtn.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
+			pBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			pBtn.TextSize = 11
+			pBtn.Font = Enum.Font.GothamBold
+			pBtn.Parent = playersListFrame
+
+			local pc = Instance.new("UICorner")
+			pc.CornerRadius = UDim.new(0, 6)
+			pc.Parent = pBtn
+
+			pBtn.MouseButton1Click:Connect(function()
+				selectedAimPlayer = plr
+				updateSelectedPlayerText()
+				rebuildPlayersList()
+			end)
+		end
+	end
+
+	playersListFrame.CanvasSize = UDim2.new(0, 0, 0, playersListLayout.AbsoluteContentSize.Y + 6)
+end
+
+local function applyLanguage(langCode)
+	currentLang = langCode
+	langTitle.Text = tr("chooseLangTitle")
+	arChoiceBtn.Text = tr("arBtn")
+	enChoiceBtn.Text = tr("enBtn")
+	creatorLabel.Text = creatorText
+	quickLangBtn.Text = tr("switchLangBtn")
+	aimTabBtn.Text = tr("aimTab")
+	espTabBtn.Text = tr("espTab")
+	refreshPlayersBtn.Text = tr("refreshBtn")
+	targetAimLbl.Text = tr("toggleTargetAim")
+	randomAimLbl.Text = tr("toggleRandomAim")
+	nearestAimLbl.Text = tr("toggleNearestAim")
+	colorTitleLbl.Text = tr("colorLabel")
+	btnBlue.Text = tr("colBlue")
+	btnRed.Text = tr("colRed")
+	btnGreen.Text = tr("colGreen")
+	btnPurple.Text = tr("colPurple")
+	btnRainbow.Text = tr("colRainbow")
+	allEspLbl.Text = tr("toggleAllEsp")
+	randomEspLbl.Text = tr("toggleRandomEsp")
+	nearestEspLbl.Text = tr("toggleNearestEsp")
+	updateSelectedPlayerText()
+	refreshAllToggleLabels()
+end
+
+-- أنيميشن الانتقال من اختيار اللغة إلى الواجهة الأساسية
+local function openMainInterfaceWithAnimation(langCode)
+	applyLanguage(langCode)
+
+	local slideOut = TweenService:Create(langOverlay, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+		Position = UDim2.new(0.5, -170, 0.35, -95)
+	})
+	slideOut:Play()
+	slideOut.Completed:Connect(function()
+		langOverlay.Visible = false
+		mainFrame.Position = UDim2.new(0.5, -230, 0.65, -177)
+		mainFrame.Visible = true
+		TweenService:Create(mainFrame, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Position = UDim2.new(0.5, -230, 0.5, -177)
+		}):Play()
+	end)
+end
+
+arChoiceBtn.MouseButton1Click:Connect(function()
+	openMainInterfaceWithAnimation("ar")
+end)
+
+enChoiceBtn.MouseButton1Click:Connect(function()
+	openMainInterfaceWithAnimation("en")
+end)
+
+quickLangBtn.MouseButton1Click:Connect(function()
+	applyLanguage((currentLang == "ar") and "en" or "ar")
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+	screenGui:Destroy()
+end)
+
+aimTabBtn.MouseButton1Click:Connect(function()
+	aimPage.Visible = true
+	espPage.Visible = false
+	aimTabBtn.BackgroundColor3 = Color3.fromRGB(0, 145, 230)
+	espTabBtn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+end)
+
+espTabBtn.MouseButton1Click:Connect(function()
+	aimPage.Visible = false
+	espPage.Visible = true
+	espTabBtn.BackgroundColor3 = Color3.fromRGB(0, 145, 230)
+	aimTabBtn.BackgroundColor3 = Color3.fromRGB(34, 38, 48)
+end)
+
+refreshPlayersBtn.MouseButton1Click:Connect(function()
+	updateSelectedPlayerText()
+	rebuildPlayersList()
+end)
+
+-- ================= أزرار تفعيل / تعطيل الإيم بوت =================
+targetAimToggleBtn.MouseButton1Click:Connect(function()
+	aimTargetEnabled = not aimTargetEnabled
+	if aimTargetEnabled then
+		aimRandomEnabled = false
+		aimNearestEnabled = false
+	end
+	refreshAllToggleLabels()
+end)
+
+randomAimToggleBtn.MouseButton1Click:Connect(function()
+	aimRandomEnabled = not aimRandomEnabled
+	if aimRandomEnabled then
+		aimTargetEnabled = false
+		aimNearestEnabled = false
+		currentRandomAimTarget = nil
+	end
+	refreshAllToggleLabels()
+end)
+
+nearestAimToggleBtn.MouseButton1Click:Connect(function()
+	aimNearestEnabled = not aimNearestEnabled
+	if aimNearestEnabled then
+		aimTargetEnabled = false
+		aimRandomEnabled = false
+	end
+	refreshAllToggleLabels()
+end)
+
+-- ================= أزرار تفعيل / تعطيل ESP =================
+allEspToggleBtn.MouseButton1Click:Connect(function()
+	espAllEnabled = not espAllEnabled
+	if espAllEnabled then
+		espRandomEnabled = false
+		espNearestEnabled = false
+	end
+	refreshAllToggleLabels()
+end)
+
+randomEspToggleBtn.MouseButton1Click:Connect(function()
+	espRandomEnabled = not espRandomEnabled
+	if espRandomEnabled then
+		espAllEnabled = false
+		espNearestEnabled = false
+		currentRandomEspTarget = nil
+	end
+	refreshAllToggleLabels()
+end)
+
+nearestEspToggleBtn.MouseButton1Click:Connect(function()
+	espNearestEnabled = not espNearestEnabled
+	if espNearestEnabled then
+		espAllEnabled = false
+		espRandomEnabled = false
+	end
+	refreshAllToggleLabels()
+end)
+
+-- ================= منطق الإيم بوت =================
+local function getOtherValidPlayers()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= localPlayer and plr.Character then
+			local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+			local root = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
+			if hum and hum.Health > 0 and root then
+				table.insert(list, plr)
+			end
+		end
+	end
+	return list
+end
+
+local function getNearestPlayer()
+	local myChar = localPlayer.Character
+	local myRoot = myChar and (myChar:FindFirstChild("HumanoidRootPart") or myChar:FindFirstChild("Head"))
+	if not myRoot then return nil end
+
+	local closestPlr = nil
+	local shortestDist = math.huge
+
+	for _, plr in ipairs(getOtherValidPlayers()) do
+		local tRoot = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("Head")
+		if tRoot then
+			local dist = (tRoot.Position - myRoot.Position).Magnitude
+			if dist < shortestDist then
+				shortestDist = dist
+				closestPlr = plr
+			end
+		end
+	end
+
+	return closestPlr
+end
+
+local function getAimTargetPlayer()
+	if aimTargetEnabled then
+		if selectedAimPlayer and selectedAimPlayer.Parent == Players and selectedAimPlayer.Character then
+			local hum = selectedAimPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then
+				return selectedAimPlayer
+			end
+		end
+		return nil
+	elseif aimRandomEnabled then
+		local candidates = getOtherValidPlayers()
+		if #candidates == 0 then return nil end
+		if not currentRandomAimTarget or not table.find(candidates, currentRandomAimTarget) or (tick() - lastRandomAimSwitch > 4) then
+			currentRandomAimTarget = candidates[math.random(1, #candidates)]
+			lastRandomAimSwitch = tick()
+		end
+		return currentRandomAimTarget
+	elseif aimNearestEnabled then
+		return getNearestPlayer()
+	end
+	return nil
+end
+
+-- ================= منطق ESP =================
+local function clearEspForPlayer(plr)
+	local entry = espObjects[plr]
+	if entry then
+		if entry.highlight then entry.highlight:Destroy() end
+		if entry.billboard then entry.billboard:Destroy() end
+		espObjects[plr] = nil
+	end
+end
+
+local function ensureEspForPlayer(plr)
+	if not plr.Character then return nil end
+	local head = plr.Character:FindFirstChild("Head") or plr.Character:FindFirstChild("HumanoidRootPart")
+	if not head then return nil end
+
+	local entry = espObjects[plr]
+	if not entry or entry.highlight.Adornee ~= plr.Character or entry.billboard.Adornee ~= head then
+		clearEspForPlayer(plr)
+
+		local hl = Instance.new("Highlight")
+		hl.Name = "AdamEspHighlight"
+		hl.Adornee = plr.Character
+		hl.FillTransparency = 0.55
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Parent = screenGui
+
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "AdamEspTag"
+		bb.Adornee = head
+		bb.Size = UDim2.new(0, 150, 0, 28)
+		bb.StudsOffset = Vector3.new(0, 2.6, 0)
+		bb.AlwaysOnTop = true
+		bb.Parent = screenGui
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.new(1, 0, 1, 0)
+		lbl.BackgroundTransparency = 1
+		lbl.Text = plr.DisplayName
+		lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+		lbl.TextStrokeTransparency = 0.25
+		lbl.TextSize = 13
+		lbl.Font = Enum.Font.GothamBold
+		lbl.Parent = bb
+
+		entry = { highlight = hl, billboard = bb, label = lbl }
+		espObjects[plr] = entry
+	end
+
+	return entry
+end
+
+local function updateEspSystem()
+	local activeSet = {}
+
+	if espAllEnabled then
+		for _, plr in ipairs(getOtherValidPlayers()) do
+			activeSet[plr] = true
+		end
+	elseif espRandomEnabled then
+		local candidates = getOtherValidPlayers()
+		if #candidates > 0 then
+			if not currentRandomEspTarget or not table.find(candidates, currentRandomEspTarget) or (tick() - lastRandomEspSwitch > 4) then
+				currentRandomEspTarget = candidates[math.random(1, #candidates)]
+				lastRandomEspSwitch = tick()
+			end
+			if currentRandomEspTarget then
+				activeSet[currentRandomEspTarget] = true
+			end
+		end
+	elseif espNearestEnabled then
+		local nearest = getNearestPlayer()
+		if nearest then
+			activeSet[nearest] = true
+		end
+	end
+
+	for plr, _ in pairs(espObjects) do
+		if not activeSet[plr] then
+			clearEspForPlayer(plr)
+		end
+	end
+
+	local col = getActiveEspColor()
+	for plr, _ in pairs(activeSet) do
+		local entry = ensureEspForPlayer(plr)
+		if entry then
+			entry.highlight.FillColor = col
+			entry.highlight.OutlineColor = col
+			entry.label.TextColor3 = col
+			local myRoot = localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")
+			local tRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			local distText = ""
+			if myRoot and tRoot then
+				distText = " [" .. math.floor((tRoot.Position - myRoot.Position).Magnitude) .. "m]"
+			end
+			entry.label.Text = plr.DisplayName .. distText
+		end
+	end
+end
+
+-- ================= حلقة التحديث المستمرة =================
+RunService.RenderStepped:Connect(function()
+	local targetPlr = getAimTargetPlayer()
+	if targetPlr and targetPlr.Character then
+		local aimPart = targetPlr.Character:FindFirstChild("Head") or targetPlr.Character:FindFirstChild("HumanoidRootPart")
+		if aimPart and camera then
+			camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aimPart.Position)
+		end
+	end
+
+	updateEspSystem()
+end)
+
+Players.PlayerAdded:Connect(function()
+	rebuildPlayersList()
+end)
+
+Players.PlayerRemoving:Connect(function(plr)
+	clearEspForPlayer(plr)
+	if plr == selectedAimPlayer then
+		selectedAimPlayer = nil
+		updateSelectedPlayerText()
+	end
+	rebuildPlayersList()
+end)
+
+rebuildPlayersList()
+refreshAllToggleLabels()
