@@ -1,0 +1,522 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UIS = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local lp = Players.LocalPlayer
+local RGB, V3, CF = Color3.fromRGB, Vector3.new, CFrame.new
+local WHITE = Color3.new(1, 1, 1)
+local genv = (getgenv and getgenv()) or _G
+if genv.ZVRUnload then pcall(genv.ZVRUnload) end
+local conns, cleanups = {}, {}
+local function connect(sig, fn) local c = sig:Connect(fn) table.insert(conns, c) return c end
+local function onCleanup(fn) table.insert(cleanups, fn) end
+local function new(cls, props, parent)
+local o = Instance.new(cls)
+for k, v in pairs(props or {}) do o[k] = v end
+if parent then o.Parent = parent end
+return o
+end
+local function corner(o, r) return new("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+local function getRoot() local c = lp.Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function getHum() local c = lp.Character return c and c:FindFirstChildOfClass("Humanoid") end
+local function guiParent()
+if gethui then
+local ok, h = pcall(gethui)
+if ok and h then return h end
+end
+local ok = pcall(function() return game:GetService("CoreGui").Name end)
+if ok then return game:GetService("CoreGui") end
+return lp:WaitForChild("PlayerGui")
+end
+local WindUI, Window
+local State = { lang = "en" }
+local function L(a, e) return State.lang == "ar" and a or e end
+local RANDOM = "عشوائي"
+local function notify(text)
+pcall(function() WindUI:Notify({ Title = "ZVR", Content = text, Duration = 3 }) end)
+end
+local Tg = { mode = nil, target = nil, dist = 6, orbitDist = 10, spd = 3, ang = 0, pick = "عشوائي", view = false, vtarget = nil }
+local togs = {}
+local Light = { walk = nil, jump = nil, inf = false }
+local Prot = { fling = false, jail = false, tp = false, lastPos = nil }
+local suppressTP = 0
+local curTrack = nil
+local jailBuf = {}
+local function pickTarget(name)
+if name and name ~= RANDOM then return Players:FindFirstChild(name) end
+local l = {}
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= lp and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then table.insert(l, p) end
+end
+if #l == 0 then return nil end
+return l[math.random(#l)]
+end
+local function stopMode()
+local hum, root = getHum(), getRoot()
+Tg.mode, Tg.target = nil, nil
+if hum then hum.Sit = false end
+if root then
+local yaw = select(2, root.CFrame:ToEulerAnglesYXZ())
+root.AssemblyLinearVelocity = V3(0, 0, 0)
+root.AssemblyAngularVelocity = V3(0, 0, 0)
+root.CFrame = CF(root.Position + V3(0, 3, 0)) * CFrame.Angles(0, yaw, 0)
+end
+suppressTP = os.clock() + 1
+end
+onCleanup(function() if Tg.mode then stopMode() end end)
+local function setMode(mode, on)
+if on then
+local t = pickTarget(Tg.pick)
+if not t then
+notify(L("ما لقيت لاعب", "No player found"))
+pcall(function() togs[mode]:Set(false) end)
+return
+end
+local prev = Tg.mode
+Tg.mode, Tg.target, Tg.ang = mode, t, 0
+suppressTP = os.clock() + 1.5
+if prev and prev ~= mode and togs[prev] then pcall(function() togs[prev]:Set(false) end) end
+elseif Tg.mode == mode then
+stopMode()
+end
+end
+local function setView(on)
+Tg.view = on
+local cam = workspace.CurrentCamera
+if on then
+Tg.vtarget = pickTarget(Tg.pick)
+if not Tg.vtarget then Tg.view = false notify(L("ما لقيت لاعب", "No player found")) end
+else
+Tg.vtarget = nil
+local h = getHum()
+if h then cam.CameraSubject = h end
+end
+end
+onCleanup(function() setView(false) end)
+local WALKS = {
+{ "Ninja", 656121766, 656118852 }, { "Zombie", 616168032, 616163682 }, { "Mage", 707897309, 707861613 },
+{ "Cartoony", 742640026, 742638842 }, { "Superhero", 616122287, 616117076 }, { "Levitation", 616013216, 616010382 },
+{ "Robot", 616095330, 616091570 }, { "Stylish", 616146177, 616140816 }, { "Knight", 657552124, 657564596 },
+{ "Astronaut", 891667138, 891636393 }, { "Elder", 845403856, 845386501 }, { "Vampire", 1083473930, 1083462077 },
+{ "Werewolf", 1083178339, 1083216690 }, { "Toy", 782843345, 782842708 }, { "Bubbly", 910034870, 910025107 },
+{ "Pirate", 750785693, 750783738 },
+}
+local DANCES = {
+{ "Dance 1", 507771019, 182435998 }, { "Dance 2", 507776043, 182436842 }, { "Dance 3", 507777268, 182436935 },
+{ "Wave", 507770239, 128777973 }, { "Point", 507770453, 128853357 }, { "Cheer", 507770677, 129423030 }, { "Laugh", 507770818, 129423131 },
+}
+local function stopDance()
+if curTrack then pcall(function() curTrack:Stop() end) curTrack = nil end
+end
+local function playAnim(id)
+stopDance()
+local hum = getHum()
+if not hum then return end
+local animator = hum:FindFirstChildOfClass("Animator") or new("Animator", {}, hum)
+local a = new("Animation", { AnimationId = "rbxassetid://" .. id })
+local ok, track = pcall(function() return animator:LoadAnimation(a) end)
+if not ok or not track then notify(L("تعذر تحميل الانيميشن", "Animation failed to load")) return end
+track.Looped = true
+track.Priority = Enum.AnimationPriority.Action
+track:Play()
+curTrack = track
+task.delay(1.2, function()
+if curTrack == track and track.Length == 0 then notify(L("هذا الانيميشن غير متاح", "Animation unavailable")) end
+end)
+end
+local function applyWalk(walk, run)
+local ch = lp.Character
+local anim = ch and ch:FindFirstChild("Animate")
+local hum = getHum()
+if not (anim and hum) then notify(L("هذا الماب ما فيه سكربت حركة قياسي", "This map has no standard Animate script")) return end
+pcall(function()
+anim.walk.WalkAnim.AnimationId = "rbxassetid://" .. walk
+anim.run.RunAnim.AnimationId = "rbxassetid://" .. run
+end)
+for _, t in ipairs(hum:GetPlayingAnimationTracks()) do t:Stop() end
+anim.Disabled = true
+task.wait()
+anim.Disabled = false
+end
+local panelGui
+local function closePanel()
+if panelGui then panelGui:Destroy() panelGui = nil end
+end
+onCleanup(closePanel)
+local function openPanel(title, items, onPick, custom)
+closePanel()
+panelGui = new("ScreenGui", { Name = "ZVR_Panel", ResetOnSpawn = false, DisplayOrder = 500 }, guiParent())
+local main = new("Frame", {
+AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(250, 0),
+BackgroundColor3 = RGB(6, 6, 8), BorderSizePixel = 0, ClipsDescendants = true,
+}, panelGui)
+corner(main, 14)
+new("UIStroke", { Color = RGB(130, 70, 255), Thickness = 1.5 }, main)
+new("TextLabel", {
+Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -52, 0, 36), BackgroundTransparency = 1, Text = title,
+Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left,
+}, main)
+local x = new("TextButton", {
+Position = UDim2.new(1, -34, 0, 4), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = RGB(30, 30, 36), BorderSizePixel = 0,
+Text = "✕", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = WHITE, AutoButtonColor = false,
+}, main)
+corner(x, 8)
+x.MouseButton1Click:Connect(closePanel)
+local top = 40
+if custom then
+local box = new("TextBox", {
+Position = UDim2.fromOffset(10, 40), Size = UDim2.new(1, -86, 0, 30), BackgroundColor3 = RGB(22, 22, 28), BorderSizePixel = 0,
+PlaceholderText = L("ID انيميشن", "Animation ID"), Text = "", ClearTextOnFocus = false, Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = WHITE,
+}, main)
+corner(box, 8)
+local go = new("TextButton", {
+Position = UDim2.new(1, -70, 0, 40), Size = UDim2.fromOffset(60, 30), BackgroundColor3 = RGB(100, 50, 220), BorderSizePixel = 0,
+Text = L("تشغيل", "Play"), Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = WHITE, AutoButtonColor = false,
+}, main)
+corner(go, 8)
+go.MouseButton1Click:Connect(function()
+local n = tonumber(box.Text)
+if n then onPick({ "custom", n, n }) end
+end)
+top = 78
+end
+local scroll = new("ScrollingFrame", {
+Position = UDim2.fromOffset(8, top), Size = UDim2.new(1, -16, 1, -top - 8), BackgroundTransparency = 1, BorderSizePixel = 0,
+ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, main)
+new("UIListLayout", { Padding = UDim.new(0, 5) }, scroll)
+for _, it in ipairs(items) do
+local b = new("TextButton", {
+Size = UDim2.new(1, -4, 0, 32), BackgroundColor3 = RGB(22, 22, 28), BorderSizePixel = 0, Text = it[1],
+Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = WHITE, AutoButtonColor = true,
+}, scroll)
+corner(b, 8)
+b.MouseButton1Click:Connect(function() onPick(it) end)
+end
+TweenService:Create(main, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(250, 360) }):Play()
+end
+local function openWalks()
+openPanel(L("مشيات", "Walks"), WALKS, function(it) applyWalk(it[2], it[3]) end, false)
+end
+local function openDances()
+openPanel(L("رقصات", "Dances"), DANCES, function(it)
+local hum = getHum()
+local r15 = hum and hum.RigType == Enum.HumanoidRigType.R15
+playAnim(it[1] == "custom" and it[2] or (r15 and it[2] or it[3]))
+end, true)
+end
+local function jailEval()
+local now = os.clock()
+local keep = {}
+for _, e in ipairs(jailBuf) do
+if e.p.Parent and now - e.t < 1 then table.insert(keep, e) end
+end
+jailBuf = keep
+if #keep >= 3 then
+for _, e in ipairs(keep) do pcall(function() e.p.Parent = nil end) end
+jailBuf = {}
+notify(L("تم حذف قطع الحبس", "Jail pieces removed"))
+end
+end
+connect(workspace.DescendantAdded, function(d)
+if not Prot.jail or not d:IsA("BasePart") then return end
+task.defer(function()
+if not d.Parent then return end
+local root = getRoot()
+if not root then return end
+local m = d:FindFirstAncestorOfClass("Model")
+if m and Players:GetPlayerFromCharacter(m) then return end
+if d:FindFirstAncestorOfClass("Accessory") or d:FindFirstAncestorOfClass("Tool") then return end
+if (d.Position - root.Position).Magnitude > 25 then return end
+local nm = (d.Name .. (d.Parent and d.Parent.Name or "")):lower()
+if nm:find("jail") or nm:find("cage") or nm:find("prison") then
+pcall(function() d.Parent = nil end)
+elseif d.Anchored and d.CanCollide then
+table.insert(jailBuf, { p = d, t = os.clock() })
+task.delay(0.4, jailEval)
+end
+end)
+end)
+connect(UIS.JumpRequest, function()
+if Light.inf then
+local h = getHum()
+if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+end
+end)
+connect(lp.CharacterAdded, function()
+Prot.lastPos = nil
+stopDance()
+end)
+connect(RunService.Heartbeat, function(dt)
+local now = os.clock()
+local root, hum = getRoot(), getHum()
+local cam = workspace.CurrentCamera
+if hum then
+if Light.walk then hum.WalkSpeed = Light.walk end
+if Light.jump then hum.UseJumpPower = true hum.JumpPower = Light.jump end
+if curTrack and hum.MoveDirection.Magnitude > 0.1 then stopDance() end
+end
+if Tg.mode and Tg.target then
+local okT, eT = pcall(function()
+local tch = Tg.target.Character
+local troot = tch and tch:FindFirstChild("HumanoidRootPart")
+if not Tg.target.Parent then
+stopMode()
+elseif troot and hum and root and hum.Health > 0 then
+local tp = troot.Position
+local cf
+if Tg.mode == "ride" then
+local head = tch:FindFirstChild("Head") or troot
+cf = CF(head.Position + V3(0, 3.4, 0)) * (troot.CFrame - troot.CFrame.Position)
+elseif Tg.mode == "stare" then
+local pos = tp + troot.CFrame.LookVector * Tg.dist
+cf = CFrame.lookAt(pos, V3(tp.X, pos.Y, tp.Z))
+else
+Tg.ang = Tg.ang + dt * Tg.spd
+local a = Tg.ang
+local e = math.sin(a * 0.45) * 0.95
+local off = V3(math.cos(a) * math.cos(e), math.sin(e), math.sin(a) * math.cos(e)) * Tg.orbitDist
+cf = CFrame.lookAt(tp + off, tp)
+end
+for _, d in ipairs(lp.Character:GetChildren()) do
+if d:IsA("BasePart") then d.CanCollide = false end
+end
+hum.Sit = true
+root.CFrame = cf
+root.AssemblyLinearVelocity = V3(0, 0, 0)
+root.AssemblyAngularVelocity = V3(0, 0, 0)
+end
+end)
+if not okT and not genv.ZVRW then genv.ZVRW = true warn("[ZVR] " .. tostring(eT)) end
+end
+if Tg.view and Tg.vtarget then
+local th = Tg.vtarget.Character and Tg.vtarget.Character:FindFirstChildOfClass("Humanoid")
+if th and cam.CameraSubject ~= th then cam.CameraSubject = th end
+end
+if Prot.fling and root then
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= lp and p.Character then
+for _, d in ipairs(p.Character:GetChildren()) do
+if d:IsA("BasePart") and d.CanCollide then d.CanCollide = false end
+end
+end
+end
+local v = root.AssemblyLinearVelocity
+local limit = 110 + (Light.walk or 16) * 1.5
+if V3(v.X, 0, v.Z).Magnitude > limit or root.AssemblyAngularVelocity.Magnitude > 40 then
+root.AssemblyLinearVelocity = V3(0, math.min(v.Y, 0), 0)
+root.AssemblyAngularVelocity = V3(0, 0, 0)
+end
+end
+if root and not Tg.mode then
+if Prot.tp and now > suppressTP and not (hum and hum.SeatPart) then
+if Prot.lastPos and (root.Position - Prot.lastPos).Magnitude > 70 then
+root.AssemblyLinearVelocity = V3(0, 0, 0)
+root.CFrame = CF(Prot.lastPos) * (root.CFrame - root.CFrame.Position)
+else
+Prot.lastPos = root.Position
+end
+else
+Prot.lastPos = root.Position
+end
+end
+end)
+local function playerValues()
+local v = { RANDOM }
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= lp then table.insert(v, p.Name) end
+end
+return v
+end
+local function buildWindow()
+Tg.pick = RANDOM
+local theme = "Dark"
+local okT = pcall(function()
+WindUI:AddTheme({
+Name = "ZVR", Accent = Color3.fromHex("#3b1d8f"), Dialog = Color3.fromHex("#050507"), Outline = Color3.fromHex("#7c3aed"),
+Text = Color3.fromHex("#FFFFFF"), Placeholder = Color3.fromHex("#8a8a96"), Background = Color3.fromHex("#000000"),
+Button = Color3.fromHex("#16161d"), Icon = Color3.fromHex("#a78bfa"),
+})
+end)
+if okT then theme = "ZVR" end
+local function mk(th)
+return WindUI:CreateWindow({
+Title = "ZVR", Icon = "eye-off", Author = "hauy577", Folder = "ZVR",
+Size = UDim2.fromOffset(580, 440), Theme = th, Resizable = false,
+})
+end
+local okW, w = pcall(mk, theme)
+if not okW or not w then okW, w = pcall(mk, "Dark") end
+if not okW or not w then error("CreateWindow failed: " .. tostring(w)) end
+Window = w
+pcall(function() Window:SetToggleKey(Enum.KeyCode.RightShift) end)
+local tD = Window:Tab({ Title = L("المطور", "Developer"), Icon = "user" })
+local devId
+pcall(function() devId = Players:GetUserIdFromNameAsync("hauy577") end)
+local pdata = { Title = "hauy577", Desc = L("المطور الرسمي لسكربت ZVR", "Official developer of ZVR") }
+if devId then
+pdata.Image = "rbxthumb://type=AvatarHeadShot&id=" .. devId .. "&w=150&h=150"
+pdata.ImageSize = 56
+end
+tD:Paragraph(pdata)
+tD:Button({ Title = L("نسخ اسم المطور", "Copy developer name"), Callback = function() pcall(function() setclipboard("hauy577") end) notify(L("تم النسخ", "Copied")) end })
+if devId then
+tD:Button({
+Title = L("نسخ رابط الملف الشخصي", "Copy profile link"),
+Callback = function() pcall(function() setclipboard("https://www.roblox.com/users/" .. devId .. "/profile") end) notify(L("تم النسخ", "Copied")) end,
+})
+end
+local tT = Window:Tab({ Title = L("🌒 استهداف 🌒", "🌒 Targeting 🌒"), Icon = "target" })
+local dd
+dd = tT:Dropdown({
+Title = L("اللاعب", "Player"), Values = playerValues(), Value = RANDOM,
+Callback = function(v)
+if type(v) == "table" then v = v.Title or v[1] end
+Tg.pick = v
+end,
+})
+local function refreshPlayers() pcall(function() dd:Refresh(playerValues()) end) end
+connect(Players.PlayerAdded, function() task.wait(1) refreshPlayers() end)
+connect(Players.PlayerRemoving, function() task.wait(0.5) refreshPlayers() end)
+tT:Button({ Title = L("تحديث اللاعبين", "Refresh players"), Callback = refreshPlayers })
+togs.ride = tT:Toggle({ Title = L("ركوب فوق راس اللاعب", "Ride on player's head"), Value = false, Callback = function(v) setMode("ride", v) end })
+togs.stare = tT:Toggle({ Title = L("مناظرة", "Stare"), Value = false, Callback = function(v) setMode("stare", v) end })
+tT:Slider({ Title = L("مسافة المناظرة", "Stare distance"), Step = 1, Value = { Min = 3, Max = 25, Default = 6 }, Callback = function(v) Tg.dist = v end })
+togs.orbit = tT:Toggle({ Title = L("لف كامل على اللاعب", "Orbit around player"), Value = false, Callback = function(v) setMode("orbit", v) end })
+tT:Slider({ Title = L("مسافة اللف", "Orbit distance"), Step = 1, Value = { Min = 3, Max = 40, Default = 10 }, Callback = function(v) Tg.orbitDist = v end })
+tT:Slider({ Title = L("سرعة اللف", "Orbit speed"), Step = 1, Value = { Min = 1, Max = 20, Default = 3 }, Callback = function(v) Tg.spd = v end })
+tT:Toggle({ Title = L("مشاهدة من منظور اللاعب", "View from player's perspective"), Value = false, Callback = function(v) setView(v) end })
+local tA = Window:Tab({ Title = L("🌒 انيميشن 🌒", "🌒 Animations 🌒"), Icon = "music" })
+tA:Button({ Title = L("انيميشن مشيات", "Walk animations"), Callback = openWalks })
+tA:Button({ Title = L("انيميشن رقصات", "Dance animations"), Callback = openDances })
+tA:Button({ Title = L("ايقاف الرقص", "Stop dance"), Callback = stopDance })
+local tL = Window:Tab({ Title = L("🌒 مميزات خفيفة 🌒", "🌒 Light features 🌒"), Icon = "zap" })
+tL:Slider({ Title = L("السرعة", "Speed"), Step = 1, Value = { Min = 16, Max = 200, Default = 16 }, Callback = function(v) Light.walk = (v > 16) and v or nil if v <= 16 then local h = getHum() if h then h.WalkSpeed = 16 end end end })
+tL:Slider({ Title = L("القفزة", "Jump power"), Step = 1, Value = { Min = 50, Max = 300, Default = 50 }, Callback = function(v) Light.jump = (v > 50) and v or nil if v <= 50 then local h = getHum() if h then h.JumpPower = 50 end end end })
+tL:Toggle({ Title = L("قفز لا نهائي", "Infinite jump"), Value = false, Callback = function(v) Light.inf = v end })
+local tP = Window:Tab({ Title = L("🌒 موانع 🌒", "🌒 Protections 🌒"), Icon = "shield" })
+tP:Toggle({ Title = L("منع الطيران (فلنق)", "Anti-fling"), Value = false, Callback = function(v) Prot.fling = v end })
+tP:Toggle({ Title = L("منع الحبس", "Anti-jail"), Value = false, Callback = function(v) Prot.jail = v end })
+tP:Toggle({ Title = L("منع الانتقال", "Anti-teleport"), Value = false, Callback = function(v) Prot.tp = v Prot.lastPos = nil end })
+end
+genv.ZVRUnload = function()
+for _, fn in ipairs(cleanups) do pcall(fn) end
+for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+pcall(function() if Window then Window:Destroy() end end)
+conns, cleanups = {}, {}
+genv.ZVRUnload = nil
+end
+local function fail(msg)
+warn("[ZVR] " .. tostring(msg))
+pcall(function()
+game:GetService("StarterGui"):SetCore("SendNotification", { Title = "ZVR", Text = tostring(msg), Duration = 10 })
+end)
+end
+local function startLoad()
+task.spawn(function()
+local gui = new("ScreenGui", { Name = "ZVR_Splash", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1000 }, guiParent())
+local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = RGB(0, 0, 0), BorderSizePixel = 0 }, gui)
+local ring = new("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(190, 190), BackgroundTransparency = 1,
+}, bg)
+corner(ring, 95)
+local st = new("UIStroke", { Color = WHITE, Thickness = 4 }, ring)
+local gr = new("UIGradient", {
+Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, RGB(130, 70, 255)), ColorSequenceKeypoint.new(0.5, RGB(0, 0, 0)), ColorSequenceKeypoint.new(1, RGB(130, 70, 255)) }),
+}, st)
+local lbl = new("TextLabel", {
+AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 90), BackgroundTransparency = 1,
+Text = "ZVR", Font = Enum.Font.GothamBlack, TextSize = 64, TextColor3 = WHITE, TextTransparency = 1,
+}, bg)
+local sc = new("UIScale", { Scale = 0.6 }, lbl)
+local status = new("TextLabel", {
+AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 120), Size = UDim2.fromOffset(300, 24), BackgroundTransparency = 1,
+Text = "Loading", Font = Enum.Font.GothamMedium, TextSize = 16, TextColor3 = RGB(167, 139, 250),
+}, bg)
+TweenService:Create(lbl, TweenInfo.new(0.7), { TextTransparency = 0 }):Play()
+TweenService:Create(sc, TweenInfo.new(0.7, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+TweenService:Create(sc, TweenInfo.new(1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true, 0.7), { Scale = 1.08 }):Play()
+local running = true
+task.spawn(function()
+local t0 = os.clock()
+while running and gui.Parent do
+local t = os.clock() - t0
+gr.Rotation = (t * 220) % 360
+status.Text = "Loading" .. string.rep(".", math.floor(t * 2) % 4)
+task.wait(0.03)
+end
+end)
+local result
+local urls = {
+"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+}
+local pending = #urls
+for _, u in ipairs(urls) do
+task.spawn(function()
+local ok, lib = pcall(function() return loadstring(game:HttpGet(u))() end)
+if ok and type(lib) == "table" and not result then result = lib end
+pending = pending - 1
+end)
+end
+local t0 = os.clock()
+while not result and pending > 0 and os.clock() - t0 < 15 do task.wait(0.1) end
+task.wait(math.max(0, 1.6 - (os.clock() - t0)))
+WindUI = result
+if not WindUI then status.Text = "Failed" end
+running = false
+TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+TweenService:Create(lbl, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()
+TweenService:Create(status, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()
+TweenService:Create(st, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+task.wait(0.55)
+gui:Destroy()
+if not WindUI then fail(L("فشل تحميل مكتبة الواجهة، تأكد من الانترنت او جرب منفذ ثاني", "Failed to load the UI library. Check your internet or try another executor")) return end
+local ok, err = pcall(buildWindow)
+if not ok then fail(L("خطأ بالواجهة: ", "UI error: ") .. tostring(err)) end
+end)
+end
+local function pickLang(cb)
+local gui = new("ScreenGui", { Name = "ZVR_Lang", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1100 }, guiParent())
+onCleanup(function() gui:Destroy() end)
+local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = RGB(0, 0, 0), BorderSizePixel = 0 }, gui)
+local card = new("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 0),
+BackgroundColor3 = RGB(8, 8, 12), BorderSizePixel = 0, ClipsDescendants = true,
+}, bg)
+corner(card, 16)
+new("UIStroke", { Color = RGB(130, 70, 255), Thickness = 1.5 }, card)
+new("TextLabel", {
+Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Text = "ZVR",
+Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = WHITE,
+}, card)
+new("TextLabel", {
+Position = UDim2.fromOffset(0, 52), Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1, Text = "اختر اللغة / Choose language",
+Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = RGB(167, 139, 250),
+}, card)
+local done = false
+local function choose(code)
+if done then return end
+done = true
+State.lang = code
+RANDOM = (code == "ar") and "عشوائي" or "Random"
+TweenService:Create(card, TweenInfo.new(0.3), { Size = UDim2.fromOffset(300, 0) }):Play()
+TweenService:Create(bg, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+task.wait(0.35)
+gui:Destroy()
+cb()
+end
+local function mkBtn(y, text, code)
+local b = new("TextButton", {
+Position = UDim2.fromOffset(16, y), Size = UDim2.fromOffset(268, 44), BackgroundColor3 = RGB(22, 22, 30), BorderSizePixel = 0,
+Text = text, Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = WHITE, AutoButtonColor = true,
+}, card)
+corner(b, 10)
+b.MouseButton1Click:Connect(function() task.spawn(choose, code) end)
+end
+mkBtn(88, "عربي 🇸🇦", "ar")
+mkBtn(142, "English 🇺🇸", "en")
+TweenService:Create(card, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromOffset(300, 202) }):Play()
+end
+pickLang(startLoad)
