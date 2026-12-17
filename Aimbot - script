@@ -1,0 +1,1071 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local lp = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local genv = (getgenv and getgenv()) or _G
+if genv.AimFov_Unload then pcall(genv.AimFov_Unload) end
+
+local conns, cleanups = {}, {}
+local alive = true
+
+local function connect(sig, fn)
+	local c = sig:Connect(fn)
+	table.insert(conns, c)
+	return c
+end
+
+local function onCleanup(fn)
+	table.insert(cleanups, fn)
+end
+
+local function newInst(cls, props, parent)
+	local o = Instance.new(cls)
+	for k, v in pairs(props or {}) do
+		o[k] = v
+	end
+	if parent then o.Parent = parent end
+	return o
+end
+
+local function addCorner(o, r)
+	return newInst("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o)
+end
+
+local function addStroke(o, col, th)
+	return newInst("UIStroke", { Color = col or Color3.fromRGB(55, 55, 70), Thickness = th or 1 }, o)
+end
+
+local function getGuiParent()
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
+	end
+	local ok = pcall(function() return game:GetService("CoreGui").Name end)
+	if ok then return game:GetService("CoreGui") end
+	return lp:WaitForChild("PlayerGui")
+end
+
+local function getRoot(plr)
+	local c = (plr or lp).Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHeadOrRoot(plr)
+	local c = (plr or lp).Character
+	if not c then return nil end
+	return c:FindFirstChild("Head") or c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum(plr)
+	local c = (plr or lp).Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+-- =========================
+-- إعدادات الحالة العامة
+-- =========================
+local State = {
+	selectedPlayerName = nil,
+	aimbotOn = false,
+	redEspOn = false,
+	superFocusOn = false,
+	proximityRadius = 35,
+	aimSmoothness = 0.22,
+	fovValue = 70,
+	defaultFov = 70,
+	showFovCircle = false,
+	proximityZoomOn = false,
+	zoomedFov = 48,
+	dynamicMoveFovOn = false,
+	rainbowHue = 0,
+}
+
+local RedHighlights = {}
+
+local function clearAllRedEsp()
+	for plr, hl in pairs(RedHighlights) do
+		if hl and hl.Parent then
+			pcall(function() hl:Destroy() end)
+		end
+		RedHighlights[plr] = nil
+	end
+end
+onCleanup(clearAllRedEsp)
+
+local function syncRedEsp()
+	if not State.redEspOn then
+		clearAllRedEsp()
+		return
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local char = plr.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if char and hum and hum.Health > 0 then
+				local hl = RedHighlights[plr]
+				if not hl or not hl.Parent or hl.Adornee ~= char then
+					if hl then pcall(function() hl:Destroy() end) end
+					hl = newInst("Highlight", {
+						Name = "ZVR_RedESP",
+						Adornee = char,
+						FillColor = Color3.fromRGB(220, 35, 35),
+						OutlineColor = Color3.fromRGB(255, 90, 90),
+						FillTransparency = 0.45,
+						OutlineTransparency = 0,
+						DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+					}, getGuiParent())
+					RedHighlights[plr] = hl
+				end
+			elseif RedHighlights[plr] then
+				pcall(function() RedHighlights[plr]:Destroy() end)
+				RedHighlights[plr] = nil
+			end
+		end
+	end
+	for plr, hl in pairs(RedHighlights) do
+		if not plr.Parent or not State.redEspOn then
+			pcall(function() hl:Destroy() end)
+			RedHighlights[plr] = nil
+		end
+	end
+end
+
+local function getTargetPlayer()
+	if State.selectedPlayerName then
+		local p = Players:FindFirstChild(State.selectedPlayerName)
+		if p and p ~= lp and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+			return p
+		end
+	end
+	local myRoot = getRoot()
+	if not myRoot then return nil end
+	local best, bestDist = nil, math.huge
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= lp then
+			local r = getRoot(p)
+			local h = getHum(p)
+			if r and h and h.Health > 0 then
+				local d = (r.Position - myRoot.Position).Magnitude
+				if d < bestDist then
+					best, bestDist = p, d
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- =========================
+-- الواجهة الرئيسية + مطر 🌒
+-- =========================
+local ScreenGui = newInst("ScreenGui", {
+	Name = "Moon_AimFov_UI",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, getGuiParent())
+onCleanup(function() pcall(function() ScreenGui:Destroy() end) end)
+
+-- طبقة مطر إيموجي 🌒 في الخلفية
+local RainLayer = newInst("Frame", {
+	Name = "MoonRainLayer",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	ZIndex = 1,
+}, ScreenGui)
+
+local activeMoons = 0
+local maxMoons = 26
+task.spawn(function()
+	while alive do
+		if activeMoons < maxMoons and RainLayer.Parent then
+			activeMoons += 1
+			local xScale = math.random(2, 98) / 100
+			local size = math.random(18, 30)
+			local duration = math.random(28, 52) / 10
+			local moonLbl = newInst("TextLabel", {
+				Size = UDim2.fromOffset(size, size),
+				Position = UDim2.new(xScale, 0, -0.08, 0),
+				BackgroundTransparency = 1,
+				Text = "🌒",
+				TextSize = size - 2,
+				Font = Enum.Font.GothamBold,
+				TextTransparency = math.random(15, 45) / 100,
+				ZIndex = 1,
+			}, RainLayer)
+
+			local tw = TweenService:Create(
+				moonLbl,
+				TweenInfo.new(duration, Enum.EasingStyle.Linear),
+				{ Position = UDim2.new(xScale + (math.random(-6, 6) / 100), 0, 1.08, 0), Rotation = math.random(-25, 25) }
+			)
+			tw:Play()
+			tw.Completed:Connect(function()
+				activeMoons = math.max(0, activeMoons - 1)
+				pcall(function() moonLbl:Destroy() end)
+			end)
+		end
+		task.wait(0.22)
+	end
+end)
+
+-- عداد المسافة الصغير في أسفل اليمين
+local DistanceHud = newInst("Frame", {
+	Name = "TargetDistanceHud",
+	Size = UDim2.fromOffset(168, 38),
+	Position = UDim2.new(1, -184, 1, -54),
+	BackgroundColor3 = Color3.fromRGB(16, 16, 24),
+	BackgroundTransparency = 0.15,
+	Visible = false,
+	ZIndex = 8,
+}, ScreenGui)
+addCorner(DistanceHud, 10)
+addStroke(DistanceHud, Color3.fromRGB(70, 220, 120), 1.5)
+
+local DistanceLabel = newInst("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "المسافة: --",
+	TextColor3 = Color3.fromRGB(160, 255, 190),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	ZIndex = 9,
+}, DistanceHud)
+
+-- دائرة فارغة من الداخل بحواف قوس قزح عند الاقتراب
+local RainbowCircle = newInst("Frame", {
+	Name = "RainbowProximityRing",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(132, 132),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 7,
+}, ScreenGui)
+addCorner(RainbowCircle, 999)
+
+local RainbowStroke = newInst("UIStroke", {
+	Thickness = 3.5,
+	Transparency = 0,
+	ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, RainbowCircle)
+
+local RainbowGrad = newInst("UIGradient", {
+	Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 0, 80)),
+		ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 165, 0)),
+		ColorSequenceKeypoint.new(0.40, Color3.fromRGB(255, 240, 0)),
+		ColorSequenceKeypoint.new(0.60, Color3.fromRGB(0, 235, 120)),
+		ColorSequenceKeypoint.new(0.80, Color3.fromRGB(0, 175, 255)),
+		ColorSequenceKeypoint.new(1.00, Color3.fromRGB(175, 65, 255)),
+	}),
+}, RainbowStroke)
+
+-- دائرة FOV اختيارية
+local FovCircle = newInst("Frame", {
+	Name = "FovRing",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(180, 180),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundTransparency = 1,
+	Visible = false,
+	ZIndex = 6,
+}, ScreenGui)
+addCorner(FovCircle, 999)
+addStroke(FovCircle, Color3.fromRGB(165, 125, 255), 1.8)
+
+-- خط أخضر احتياطي داخل العالم (يعمل تلقائياً إذا لم تتوفر مكتبة Drawing)
+local GreenBeamPart = newInst("Part", {
+	Name = "ZVR_GreenFocusLine",
+	Anchored = true,
+	CanCollide = false,
+	CanQuery = false,
+	CanTouch = false,
+	Material = Enum.Material.Neon,
+	Color = Color3.fromRGB(45, 240, 105),
+	Size = Vector3.new(0.12, 0.12, 1),
+	Transparency = 1,
+}, workspace)
+onCleanup(function() pcall(function() GreenBeamPart:Destroy() end) end)
+
+local DrawingGreenLine = nil
+if Drawing and Drawing.new then
+	local ok, l = pcall(function()
+		local line = Drawing.new("Line")
+		line.Visible = false
+		line.Color = Color3.fromRGB(45, 240, 105)
+		line.Thickness = 2.2
+		line.Transparency = 1
+		return line
+	end)
+	if ok and l then
+		DrawingGreenLine = l
+		onCleanup(function()
+			pcall(function()
+				DrawingGreenLine.Visible = false
+				DrawingGreenLine:Remove()
+			end)
+		end)
+	end
+end
+
+-- بطاقة معلومات اللاعب عند الضغط المطوّل
+local InfoModal = newInst("Frame", {
+	Name = "PlayerInfoCard",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(310, 215),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(16, 16, 24),
+	Visible = false,
+	ZIndex = 20,
+}, ScreenGui)
+addCorner(InfoModal, 12)
+addStroke(InfoModal, Color3.fromRGB(120, 120, 190), 1.5)
+
+local InfoTitle = newInst("TextLabel", {
+	Size = UDim2.new(1, -50, 0, 32),
+	Position = UDim2.fromOffset(12, 8),
+	BackgroundTransparency = 1,
+	Text = "معلومات اللاعب",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = Enum.Font.GothamBold,
+	TextSize = 15,
+	ZIndex = 21,
+}, InfoModal)
+
+local InfoClose = newInst("TextButton", {
+	Size = UDim2.fromOffset(28, 28),
+	Position = UDim2.new(1, -38, 0, 10),
+	BackgroundColor3 = Color3.fromRGB(32, 32, 44),
+	Text = "✕",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	ZIndex = 21,
+}, InfoModal)
+addCorner(InfoClose, 7)
+connect(InfoClose.MouseButton1Click, function() InfoModal.Visible = false end)
+
+local InfoBody = newInst("TextLabel", {
+	Size = UDim2.new(1, -24, 1, -50),
+	Position = UDim2.fromOffset(12, 44),
+	BackgroundTransparency = 1,
+	Text = "",
+	TextColor3 = Color3.fromRGB(220, 220, 235),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Top,
+	TextWrapped = true,
+	Font = Enum.Font.Gotham,
+	TextSize = 13,
+	ZIndex = 21,
+}, InfoModal)
+
+local function fetchFriendCount(userId)
+	local req = request or http_request or (syn and syn.request)
+	if not req then return "غير متاح في المنفّذ" end
+	local ok, res = pcall(req, {
+		Url = ("https://friends.roblox.com/v1/users/%d/friends/count"):format(userId),
+		Method = "GET",
+	})
+	if ok and res and res.StatusCode == 200 and res.Body then
+		local okJson, decoded = pcall(HttpService.JSONDecode, HttpService, res.Body)
+		if okJson and type(decoded) == "table" and type(decoded.count) == "number" then
+			return tostring(decoded.count)
+		end
+	end
+	return "تعذر الجلب"
+end
+
+local function showPlayerDetails(plr)
+	if not plr then return end
+	InfoModal.Visible = true
+	InfoTitle.Text = plr.DisplayName .. " (@" .. plr.Name .. ")"
+	local teamName = plr.Team and plr.Team.Name or "بدون فريق"
+	local accAge = tostring(plr.AccountAge) .. " يوم"
+	local hrp = getRoot(plr)
+	local myRoot = getRoot()
+	local distText = (hrp and myRoot) and (tostring(math.floor((hrp.Position - myRoot.Position).Magnitude)) .. " stud") or "غير متاح"
+
+	InfoBody.Text = string.format(
+		"• المعرّف (UserId): %d\n• عدد الأصدقاء: جاري التحقق...\n• عمر الحساب: %s\n• الفريق: %s\n• المسافة الحالية: %s",
+		plr.UserId, accAge, teamName, distText
+	)
+
+	task.spawn(function()
+		local friendsStr = fetchFriendCount(plr.UserId)
+		if InfoModal.Visible then
+			InfoBody.Text = string.format(
+				"• المعرّف (UserId): %d\n• عدد الأصدقاء: %s\n• عمر الحساب: %s\n• الفريق: %s\n• المسافة الحالية: %s",
+				plr.UserId, friendsStr, accAge, teamName, distText
+			)
+		end
+	end)
+end
+
+-- الإطار الرئيسي للواجهة
+local MainWin = newInst("Frame", {
+	Name = "MainWindow",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Size = UDim2.fromOffset(560, 390),
+	Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(13, 13, 19),
+	BackgroundTransparency = 0.08,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+	ZIndex = 3,
+}, ScreenGui)
+addCorner(MainWin, 14)
+addStroke(MainWin, Color3.fromRGB(70, 70, 95), 1.4)
+
+local WinScale = newInst("UIScale", { Scale = 0.25 }, MainWin)
+
+local TopHeader = newInst("Frame", {
+	Size = UDim2.new(1, 0, 0, 44),
+	BackgroundColor3 = Color3.fromRGB(20, 20, 29),
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, MainWin)
+
+newInst("TextLabel", {
+	Size = UDim2.new(1, -100, 1, 0),
+	Position = UDim2.fromOffset(16, 0),
+	BackgroundTransparency = 1,
+	Text = "🌒 AIM & FOV PANEL",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	Font = Enum.Font.GothamBlack,
+	TextSize = 16,
+	ZIndex = 5,
+}, TopHeader)
+
+local TogglePanelBtn = newInst("TextButton", {
+	Size = UDim2.fromOffset(34, 28),
+	Position = UDim2.new(1, -44, 0.5, -14),
+	BackgroundColor3 = Color3.fromRGB(34, 34, 48),
+	Text = "—",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	ZIndex = 5,
+}, TopHeader)
+addCorner(TogglePanelBtn, 7)
+
+local OpenChip = newInst("TextButton", {
+	Size = UDim2.fromOffset(92, 36),
+	Position = UDim2.new(0, 16, 0.5, -18),
+	BackgroundColor3 = Color3.fromRGB(16, 16, 24),
+	Text = "🌒 فتح",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Font = Enum.Font.GothamBold,
+	TextSize = 14,
+	Visible = false,
+	ZIndex = 12,
+}, ScreenGui)
+addCorner(OpenChip, 9)
+addStroke(OpenChip, Color3.fromRGB(115, 115, 185), 1.4)
+
+local isWinOpen = true
+local function animateWindow(open)
+	isWinOpen = open
+	if open then
+		OpenChip.Visible = false
+		MainWin.Visible = true
+		WinScale.Scale = 0.3
+		TweenService:Create(WinScale, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	else
+		local tw = TweenService:Create(WinScale, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.25 })
+		tw:Play()
+		tw.Completed:Connect(function()
+			if not isWinOpen then
+				MainWin.Visible = false
+				OpenChip.Visible = true
+			end
+		end)
+	end
+end
+
+connect(TogglePanelBtn.MouseButton1Click, function() animateWindow(false) end)
+connect(OpenChip.MouseButton1Click, function() animateWindow(true) end)
+
+-- سحب النافذة
+do
+	local dragging, dragOrigin, uiOrigin = false, nil, nil
+	connect(TopHeader.InputBegan, function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragOrigin = inp.Position
+			uiOrigin = MainWin.Position
+		end
+	end)
+	connect(UserInputService.InputChanged, function(inp)
+		if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			local d = inp.Position - dragOrigin
+			MainWin.Position = UDim2.new(uiOrigin.X.Scale, uiOrigin.X.Offset + d.X, uiOrigin.Y.Scale, uiOrigin.Y.Offset + d.Y)
+		end
+	end)
+	connect(UserInputService.InputEnded, function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- القائمة الجانبية ومنطقة المحتوى
+local NavCol = newInst("Frame", {
+	Size = UDim2.new(0, 145, 1, -54),
+	Position = UDim2.fromOffset(10, 50),
+	BackgroundColor3 = Color3.fromRGB(18, 18, 26),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, MainWin)
+addCorner(NavCol, 10)
+
+local BodyCol = newInst("Frame", {
+	Size = UDim2.new(1, -170, 1, -54),
+	Position = UDim2.fromOffset(162, 50),
+	BackgroundColor3 = Color3.fromRGB(18, 18, 26),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	ZIndex = 4,
+}, MainWin)
+addCorner(BodyCol, 10)
+
+local pages, tabs = {}, {}
+local function makePage(name)
+	local p = newInst("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		Visible = false,
+		ZIndex = 5,
+	}, BodyCol)
+	newInst("UIListLayout", { Padding = UDim.new(0, 8) }, p)
+	newInst("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, p)
+	pages[name] = p
+	return p
+end
+
+local function openPage(name)
+	for k, pg in pairs(pages) do pg.Visible = (k == name) end
+	for k, b in pairs(tabs) do
+		b.BackgroundColor3 = (k == name) and Color3.fromRGB(48, 42, 72) or Color3.fromRGB(26, 26, 38)
+		b.TextColor3 = (k == name) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(185, 185, 205)
+	end
+end
+
+local function makeTabButton(name, yPos)
+	makePage(name)
+	local b = newInst("TextButton", {
+		Size = UDim2.new(1, -16, 0, 38),
+		Position = UDim2.fromOffset(8, yPos),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 38),
+		Text = name,
+		TextColor3 = Color3.fromRGB(185, 185, 205),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		ZIndex = 5,
+	}, NavCol)
+	addCorner(b, 8)
+	tabs[name] = b
+	connect(b.MouseButton1Click, function() openPage(name) end)
+	return pages[name]
+end
+
+local function createToggle(parent, title, initial, onToggle)
+	local row = newInst("TextButton", {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 37),
+		Text = "",
+		ZIndex = 6,
+	}, parent)
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(48, 48, 66), 1)
+
+	newInst("TextLabel", {
+		Size = UDim2.new(0.72, -10, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		TextColor3 = Color3.fromRGB(245, 245, 252),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		ZIndex = 7,
+	}, row)
+
+	local badge = newInst("TextLabel", {
+		Size = UDim2.new(0.28, -10, 1, 0),
+		Position = UDim2.new(0.72, 0, 0, 0),
+		BackgroundTransparency = 1,
+		Text = initial and "مشغل" or "معطل",
+		TextColor3 = initial and Color3.fromRGB(115, 255, 175) or Color3.fromRGB(255, 115, 115),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		ZIndex = 7,
+	}, row)
+
+	local active = initial and true or false
+	local function paint()
+		badge.Text = active and "مشغل" or "معطل"
+		badge.TextColor3 = active and Color3.fromRGB(115, 255, 175) or Color3.fromRGB(255, 115, 115)
+	end
+
+	connect(row.MouseButton1Click, function()
+		active = not active
+		paint()
+		onToggle(active)
+	end)
+end
+
+local function createSlider(parent, title, minV, maxV, defV, onChange)
+	local box = newInst("Frame", {
+		Size = UDim2.new(1, 0, 0, 52),
+		BackgroundColor3 = Color3.fromRGB(26, 26, 37),
+		BorderSizePixel = 0,
+		ZIndex = 6,
+	}, parent)
+	addCorner(box, 8)
+	addStroke(box, Color3.fromRGB(48, 48, 66), 1)
+
+	local lbl = newInst("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 22),
+		Position = UDim2.fromOffset(10, 4),
+		BackgroundTransparency = 1,
+		Text = title .. ": " .. tostring(defV),
+		TextColor3 = Color3.fromRGB(245, 245, 252),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		ZIndex = 7,
+	}, box)
+
+	local bar = newInst("Frame", {
+		Size = UDim2.new(1, -24, 0, 8),
+		Position = UDim2.fromOffset(12, 32),
+		BackgroundColor3 = Color3.fromRGB(44, 44, 60),
+		BorderSizePixel = 0,
+		ZIndex = 7,
+	}, box)
+	addCorner(bar, 4)
+
+	local ratio = math.clamp((defV - minV) / (maxV - minV), 0, 1)
+	local fill = newInst("Frame", {
+		Size = UDim2.new(ratio, 0, 1, 0),
+		BackgroundColor3 = Color3.fromRGB(145, 115, 255),
+		BorderSizePixel = 0,
+		ZIndex = 8,
+	}, bar)
+	addCorner(fill, 4)
+
+	local dragging = false
+	local function applyX(px)
+		local r = math.clamp((px - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+		local val = math.floor(minV + (maxV - minV) * r + 0.5)
+		fill.Size = UDim2.new(r, 0, 1, 0)
+		lbl.Text = title .. ": " .. tostring(val)
+		onChange(val)
+	end
+
+	connect(bar.InputBegan, function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			applyX(inp.Position.X)
+		end
+	end)
+	connect(UserInputService.InputChanged, function(inp)
+		if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+			applyX(inp.Position.X)
+		end
+	end)
+	connect(UserInputService.InputEnded, function(inp)
+		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+			dragging = false
+		end
+	end)
+end
+
+-- =========================
+-- القسم الأول: Aimbot
+-- =========================
+local aimPage = makeTabButton("Aimbot", 12)
+local fovPage = makeTabButton("Fov", 58)
+
+local selectedStatus = newInst("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 28),
+	BackgroundColor3 = Color3.fromRGB(22, 22, 32),
+	Text = "اللاعب المختار: تلقائي / غير محدد",
+	TextColor3 = Color3.fromRGB(220, 220, 240),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	ZIndex = 6,
+}, aimPage)
+addCorner(selectedStatus, 8)
+
+local pickListToggleBtn = newInst("TextButton", {
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundColor3 = Color3.fromRGB(36, 32, 56),
+	Text = "اختيار لاعب (اضغط لاختيار)",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	ZIndex = 6,
+}, aimPage)
+addCorner(pickListToggleBtn, 8)
+addStroke(pickListToggleBtn, Color3.fromRGB(110, 95, 185), 1)
+
+local playerDropdownFrame = newInst("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 0, 125),
+	BackgroundColor3 = Color3.fromRGB(20, 20, 28),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 3,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	Visible = false,
+	ZIndex = 7,
+}, aimPage)
+addCorner(playerDropdownFrame, 8)
+addStroke(playerDropdownFrame, Color3.fromRGB(52, 52, 70), 1)
+newInst("UIListLayout", { Padding = UDim.new(0, 5) }, playerDropdownFrame)
+newInst("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, playerDropdownFrame)
+
+local function buildPlayerRows(container, onSelectCallback)
+	for _, ch in ipairs(container:GetChildren()) do
+		if ch:IsA("Frame") or ch:IsA("TextButton") then
+			ch:Destroy()
+		end
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local row = newInst("Frame", {
+				Size = UDim2.new(1, 0, 0, 42),
+				BackgroundColor3 = (State.selectedPlayerName == plr.Name) and Color3.fromRGB(50, 44, 78) or Color3.fromRGB(28, 28, 38),
+				BorderSizePixel = 0,
+				ZIndex = 8,
+			}, container)
+			addCorner(row, 8)
+
+			local avatar = newInst("ImageLabel", {
+				Size = UDim2.fromOffset(32, 32),
+				Position = UDim2.fromOffset(6, 5),
+				BackgroundColor3 = Color3.fromRGB(40, 40, 54),
+				Image = "rbxthumb://type=AvatarHeadShot&id=" .. plr.UserId .. "&w=150&h=150",
+				ZIndex = 9,
+			}, row)
+			addCorner(avatar, 16)
+
+			local hitBtn = newInst("TextButton", {
+				Size = UDim2.new(1, -46, 1, 0),
+				Position = UDim2.fromOffset(44, 0),
+				BackgroundTransparency = 1,
+				Text = plr.DisplayName .. " (@" .. plr.Name .. ")",
+				TextColor3 = Color3.fromRGB(245, 245, 252),
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				ZIndex = 9,
+			}, row)
+
+			local holdStartedAt = 0
+			local longPressFired = false
+
+			connect(hitBtn.InputBegan, function(inp)
+				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+					holdStartedAt = os.clock()
+					longPressFired = false
+					task.delay(0.45, function()
+						if alive and holdStartedAt > 0 and not longPressFired and (os.clock() - holdStartedAt) >= 0.44 then
+							longPressFired = true
+							showPlayerDetails(plr)
+						end
+					end)
+				end
+			end)
+
+			connect(hitBtn.InputEnded, function(inp)
+				if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+					local wasLong = longPressFired
+					holdStartedAt = 0
+					if not wasLong then
+						onSelectCallback(plr)
+					end
+				end
+			end)
+		end
+	end
+end
+
+connect(pickListToggleBtn.MouseButton1Click, function()
+	playerDropdownFrame.Visible = not playerDropdownFrame.Visible
+	if playerDropdownFrame.Visible then
+		buildPlayerRows(playerDropdownFrame, function(plr)
+			State.selectedPlayerName = plr.Name
+			selectedStatus.Text = "اللاعب المختار: " .. plr.Name
+			playerDropdownFrame.Visible = false
+		end)
+	end
+end)
+
+createToggle(aimPage, "ايم بوت Aimbot", false, function(on)
+	State.aimbotOn = on
+end)
+
+createToggle(aimPage, "ESP أحمر", false, function(on)
+	State.redEspOn = on
+	syncRedEsp()
+end)
+
+createToggle(aimPage, "تركيز فائق القوه", false, function(on)
+	State.superFocusOn = on
+	if not on then
+		DistanceHud.Visible = false
+		RainbowCircle.Visible = false
+		GreenBeamPart.Transparency = 1
+		if DrawingGreenLine then DrawingGreenLine.Visible = false end
+	end
+end)
+
+createSlider(aimPage, "مسافة الاقتراب للتركيز", 15, 90, State.proximityRadius, function(v)
+	State.proximityRadius = v
+end)
+
+-- =========================
+-- القسم الثاني: Fov
+-- =========================
+local fovSelectedLabel = newInst("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 28),
+	BackgroundColor3 = Color3.fromRGB(22, 22, 32),
+	Text = "لاعب Fov المحدد: تلقائي / غير محدد",
+	TextColor3 = Color3.fromRGB(220, 220, 240),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	ZIndex = 6,
+}, fovPage)
+addCorner(fovSelectedLabel, 8)
+
+local fovPlayersBtn = newInst("TextButton", {
+	Size = UDim2.new(1, 0, 0, 38),
+	BackgroundColor3 = Color3.fromRGB(36, 32, 56),
+	Text = "اختيار لاعب (اضغط العرض اللاعبين)",
+	TextColor3 = Color3.fromRGB(255, 255, 255),
+	Font = Enum.Font.GothamBold,
+	TextSize = 13,
+	ZIndex = 6,
+}, fovPage)
+addCorner(fovPlayersBtn, 8)
+addStroke(fovPlayersBtn, Color3.fromRGB(110, 95, 185), 1)
+
+local fovPlayerList = newInst("ScrollingFrame", {
+	Size = UDim2.new(1, 0, 0, 115),
+	BackgroundColor3 = Color3.fromRGB(20, 20, 28),
+	BorderSizePixel = 0,
+	ScrollBarThickness = 3,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	Visible = false,
+	ZIndex = 7,
+}, fovPage)
+addCorner(fovPlayerList, 8)
+addStroke(fovPlayerList, Color3.fromRGB(52, 52, 70), 1)
+newInst("UIListLayout", { Padding = UDim.new(0, 5) }, fovPlayerList)
+newInst("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }, fovPlayerList)
+
+connect(fovPlayersBtn.MouseButton1Click, function()
+	fovPlayerList.Visible = not fovPlayerList.Visible
+	if fovPlayerList.Visible then
+		buildPlayerRows(fovPlayerList, function(plr)
+			State.selectedPlayerName = plr.Name
+			selectedStatus.Text = "اللاعب المختار: " .. plr.Name
+			fovSelectedLabel.Text = "لاعب Fov المحدد: " .. plr.Name
+			fovPlayerList.Visible = false
+		end)
+	end
+end)
+
+-- شرح مبسّط لـ FOV العادي
+local fovInfoCard = newInst("Frame", {
+	Size = UDim2.new(1, 0, 0, 74),
+	BackgroundColor3 = Color3.fromRGB(22, 22, 32),
+	BorderSizePixel = 0,
+	ZIndex = 6,
+}, fovPage)
+addCorner(fovInfoCard, 8)
+addStroke(fovInfoCard, Color3.fromRGB(65, 58, 95), 1)
+
+newInst("TextLabel", {
+	Size = UDim2.new(1, -16, 1, -8),
+	Position = UDim2.fromOffset(8, 4),
+	BackgroundTransparency = 1,
+	Text = "Fov العادي (مجال الرؤية): هو زاوية عدسة الكاميرا (الافتراضي ~70). رفعه يوسّع زاوية النظر على الشاشة، وخفضه يقرّب المشهد ويزيد التركيز.",
+	TextColor3 = Color3.fromRGB(215, 215, 232),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextYAlignment = Enum.TextYAlignment.Center,
+	TextWrapped = true,
+	Font = Enum.Font.Gotham,
+	TextSize = 12,
+	ZIndex = 7,
+}, fovInfoCard)
+
+createSlider(fovPage, "درجة FOV العادي", 35, 115, State.fovValue, function(v)
+	State.fovValue = v
+end)
+
+local resetFovBtn = newInst("TextButton", {
+	Size = UDim2.new(1, 0, 0, 36),
+	BackgroundColor3 = Color3.fromRGB(30, 30, 42),
+	Text = "إعادة FOV إلى الافتراضي (70)",
+	TextColor3 = Color3.fromRGB(240, 240, 250),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	ZIndex = 6,
+}, fovPage)
+addCorner(resetFovBtn, 8)
+connect(resetFovBtn.MouseButton1Click, function()
+	State.fovValue = State.defaultFov
+	if camera then camera.FieldOfView = State.defaultFov end
+end)
+
+createToggle(fovPage, "إظهار دائرة FOV على الشاشة", false, function(on)
+	State.showFovCircle = on
+	FovCircle.Visible = on
+end)
+
+createToggle(fovPage, "تقريب FOV تلقائياً عند الاقتراب", false, function(on)
+	State.proximityZoomOn = on
+end)
+
+createToggle(fovPage, "توسيع FOV أثناء الركض", false, function(on)
+	State.dynamicMoveFovOn = on
+end)
+
+-- =========================
+-- حلقة التحديث المستمرة
+-- =========================
+local lastEspTick = 0
+connect(RunService.RenderStepped, function(dt)
+	if not alive or not camera then return end
+
+	State.rainbowHue = (State.rainbowHue + dt * 0.45) % 1
+	RainbowGrad.Rotation = (RainbowGrad.Rotation + dt * 110) % 360
+
+	if os.clock() - lastEspTick >= 0.25 then
+		lastEspTick = os.clock()
+		syncRedEsp()
+	end
+
+	local targetPlr = getTargetPlayer()
+	local targetPart = targetPlr and getHeadOrRoot(targetPlr)
+	local myRoot = getRoot()
+	local myHum = getHum()
+
+	local distance = nil
+	if targetPart and myRoot then
+		distance = (targetPart.Position - myRoot.Position).Magnitude
+	end
+
+	local nearTarget = State.superFocusOn and (distance ~= nil) and (distance <= State.proximityRadius)
+
+	-- عداد المسافة الصغير في أسفل اليمين
+	if State.superFocusOn and distance ~= nil then
+		DistanceHud.Visible = true
+		DistanceLabel.Text = string.format("المسافة: %d stud", math.floor(distance + 0.5))
+	else
+		DistanceHud.Visible = false
+	end
+
+	-- الخط الأخضر من المستخدم إلى الهدف
+	if State.superFocusOn and targetPart and myRoot then
+		if DrawingGreenLine then
+			local screenPos, onScreen = camera:WorldToViewportPoint(targetPart.Position)
+			local vp = camera.ViewportSize
+			if onScreen then
+				DrawingGreenLine.From = Vector2.new(vp.X * 0.5, vp.Y * 0.85)
+				DrawingGreenLine.To = Vector2.new(screenPos.X, screenPos.Y)
+				DrawingGreenLine.Visible = true
+			else
+				DrawingGreenLine.Visible = false
+			end
+			GreenBeamPart.Transparency = 1
+		else
+			local p0 = myRoot.Position
+			local p1 = targetPart.Position
+			local len = (p1 - p0).Magnitude
+			GreenBeamPart.Size = Vector3.new(0.12, 0.12, math.max(len, 0.05))
+			GreenBeamPart.CFrame = CFrame.lookAt(p0, p1) * CFrame.new(0, 0, -len * 0.5)
+			GreenBeamPart.Transparency = 0.25
+		end
+	else
+		GreenBeamPart.Transparency = 1
+		if DrawingGreenLine then DrawingGreenLine.Visible = false end
+	end
+
+	-- دائرة قوس قزح الفارغة من الداخل + تشغيل التركيز تلقائياً عند الاقتراب
+	if nearTarget and targetPart then
+		RainbowCircle.Visible = true
+		local sp, onScr = camera:WorldToViewportPoint(targetPart.Position)
+		if onScr then
+			RainbowCircle.Position = UDim2.fromOffset(sp.X, sp.Y)
+		else
+			RainbowCircle.Position = UDim2.fromScale(0.5, 0.5)
+		end
+
+		local desiredCF = CFrame.lookAt(camera.CFrame.Position, targetPart.Position)
+		camera.CFrame = camera.CFrame:Lerp(desiredCF, math.clamp(State.aimSmoothness * 1.4, 0.05, 0.85))
+	else
+		RainbowCircle.Visible = false
+	end
+
+	-- ايم بوت Aimbot اليدوي عند تفعيله
+	if State.aimbotOn and targetPart and not nearTarget then
+		local desiredCF = CFrame.lookAt(camera.CFrame.Position, targetPart.Position)
+		camera.CFrame = camera.CFrame:Lerp(desiredCF, State.aimSmoothness)
+	end
+
+	-- تحديث FOV
+	local targetFov = State.fovValue
+	if State.dynamicMoveFovOn and myHum and myHum.MoveDirection.Magnitude > 0.1 then
+		targetFov = math.clamp(targetFov + 12, 35, 120)
+	end
+	if State.proximityZoomOn and nearTarget then
+		targetFov = math.clamp(State.zoomedFov, 25, 90)
+	end
+	camera.FieldOfView = camera.FieldOfView + (targetFov - camera.FieldOfView) * math.clamp(dt * 12, 0.05, 1)
+
+	if State.showFovCircle then
+		FovCircle.Visible = true
+		local radPx = math.clamp(camera.FieldOfView * 2.1, 70, 260)
+		FovCircle.Size = UDim2.fromOffset(radPx, radPx)
+	else
+		FovCircle.Visible = false
+	end
+end)
+
+openPage("Aimbot")
+WinScale.Scale = 0.3
+TweenService:Create(WinScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+genv.AimFov_Unload = function()
+	alive = false
+	clearAllRedEsp()
+	for _, c in ipairs(conns) do
+		pcall(function() c:Disconnect() end)
+	end
+	conns = {}
+	for _, fn in ipairs(cleanups) do
+		pcall(fn)
+	end
+	cleanups = {}
+	genv.AimFov_Unload = nil
+end
