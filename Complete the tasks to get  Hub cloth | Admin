@@ -1,0 +1,197 @@
+const express = require('express');
+const crypto = require('crypto');
+
+const app = express();
+app.use(express.urlencoded({ extended: false }));
+app.use(express.json());
+
+const PORT = process.env.PORT || 3000;
+const SCRIPT_URL =
+  'https://raw.githubusercontent.com/adamshady247-pixel/XQ-/refs/heads/main/Kain%20hub%20%7C%20Admin';
+
+const TASK_POOL = [
+  { id: 'offers', title: 'Discover Roblox offers', url: 'https://www.roblox.com/' },
+  { id: 'catalog', title: 'Browse catalog items', url: 'https://www.roblox.com/catalog' },
+  { id: 'repo', title: 'Inspect GitHub repository', url: 'https://github.com/adamshady247-pixel/XQ-' },
+  { id: 'devforum', title: 'Read Roblox DevForum', url: 'https://devforum.roblox.com/' },
+];
+
+const sessions = new Map();
+const ipGuards = new Map();
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  return (Array.isArray(fwd) ? fwd[0] : (fwd || req.socket.remoteAddress || 'unknown'))
+    .split(',')[0]
+    .trim();
+}
+
+function getGuard(ip) {
+  let g = ipGuards.get(ip);
+  if (!g) {
+    g = { strikes: 0, lockedUntil: 0 };
+    ipGuards.set(ip, g);
+  }
+  return g;
+}
+
+function penalize(req, reason) {
+  const ip = getClientIp(req);
+  const g = getGuard(ip);
+  g.strikes += 1;
+  if (g.strikes >= 2) {
+    g.lockedUntil = Date.now() + 15 * 60 * 1000; // 15-minute temporary lock
+  }
+  return g;
+}
+
+function enforceGuard(req, res, next) {
+  const g = getGuard(getClientIp(req));
+  if (g.lockedUntil > Date.now()) {
+    const secs = Math.ceil((g.lockedUntil - Date.now()) / 1000);
+    return res.status(429).type('text/plain').send(
+      `Access temporarily locked due to tampering or failed checks. Retry in ${secs}s.`
+    );
+  }
+  next();
+}
+
+function pickThreeTasks() {
+  const copy = [...TASK_POOL];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, 3).map((t) => ({
+    ...t,
+    startedAt: null,
+    completed: false,
+  }));
+}
+
+function createSession(ip) {
+  const sid = crypto.randomBytes(24).toString('hex');
+  const a = crypto.randomInt(2, 10);
+  const b = crypto.randomInt(2, 10);
+  const sess = {
+    sid,
+    ip,
+    tasks: pickThreeTasks(),
+    captchaAnswer: a + b,
+    captchaPrompt: `Human check: what is ${a} + ${b}?`,
+    captchaPassed: false,
+    scriptUnlocked: false,
+    expiresAt: Date.now() + 30 * 60 * 1000,
+  };
+  sessions.set(sid, sess);
+  return sess;
+}
+
+function getSession(req) {
+  const sid = String(req.query.sid || req.body?.sid || '');
+  if (!/^[a-f0-9]{48}$/.test(sid)) return null;
+  const sess = sessions.get(sid);
+  if (!sess || sess.expiresAt < Date.now()) return null;
+  if (sess.ip !== getClientIp(req)) return null;
+  return sess;
+}
+
+app.use(enforceGuard);
+
+app.get('/', (req, res) => {
+  const ip = getClientIp(req);
+  const sess = getSession(req) || createSession(ip);
+  const allDone = sess.tasks.every((t) => t.completed);
+
+  const lines = [
+    'KAIN HUB - SERVER-VERIFIED TASK GATE',
+    `Session: ${sess.sid}`,
+    '',
+    'Tasks (complete all 3 in order or via server redirect):',
+    ...sess.tasks.map(
+      (t, i) =>
+        `${i + 1}. [${t.completed ? 'DONE' : 'PENDING'}] ${t.title} -> /go/${t.id}?sid=${sess.sid}`
+    ),
+    '',
+    `Captcha unlocked: ${allDone ? 'YES' : 'NO'} (${sess.captchaPrompt})`,
+    `Verify endpoint: POST /verify  body: sid=${sess.sid}&answer=<number>`,
+    `Success page: /success?sid=${sess.sid}`,
+    `Script endpoint: /script?sid=${sess.sid}`,
+  ];
+  res.type('text/plain').send(lines.join('\n'));
+});
+
+app.get('/go/:taskId', (req, res) => {
+  const sess = getSession(req);
+  if (!sess) {
+    penalize(req, 'invalid_session_go');
+    return res.status(403).type('text/plain').send('Invalid session. Temporarily locked if repeated.');
+  }
+  const task = sess.tasks.find((t) => t.id === req.params.taskId);
+  if (!task) {
+    penalize(req, 'unknown_task');
+    return res.status(400).type('text/plain').send('Unknown task.');
+  }
+  task.startedAt = Date.now();
+  res.redirect(302, task.url);
+});
+
+app.post('/complete-task', (req, res) => {
+  const sess = getSession(req);
+  if (!sess) {
+    penalize(req, 'invalid_session_complete');
+    return res.status(403).json({ ok: false, error: 'Invalid session' });
+  }
+  const task = sess.tasks.find((t) => t.id === req.body?.taskId);
+  if (!task || !task.startedAt || Date.now() - task.startedAt < 5000) {
+    penalize(req, 'task_bypass_attempt');
+    return res.status(403).json({ ok: false, error: 'Task verification failed. Lock applied.' });
+  }
+  task.completed = true;
+  res.json({ ok: true, completedCount: sess.tasks.filter((t) => t.completed).length });
+});
+
+app.post('/verify', (req, res) => {
+  const sess = getSession(req);
+  if (!sess) {
+    penalize(req, 'invalid_session_verify');
+    return res.status(403).json({ ok: false, error: 'Invalid session' });
+  }
+  if (!sess.tasks.every((t) => t.completed)) {
+    penalize(req, 'skipped_tasks');
+    return res.status(403).json({ ok: false, error: 'Complete all 3 tasks first. Lock applied.' });
+  }
+  const answer = Number(req.body?.answer);
+  if (!Number.isInteger(answer) || answer !== sess.captchaAnswer) {
+    penalize(req, 'bad_captcha');
+    return res.status(403).json({ ok: false, error: 'Bot check failed. Lock applied.' });
+  }
+  sess.captchaPassed = true;
+  sess.scriptUnlocked = true;
+  res.json({ ok: true, successUrl: `/success?sid=${sess.sid}` });
+});
+
+app.get('/success', (req, res) => {
+  const sess = getSession(req);
+  if (!sess || !sess.scriptUnlocked) {
+    penalize(req, 'direct_success_bypass');
+    return res.status(403).type('text/plain').send('Tasks or bot check incomplete. Access locked.');
+  }
+  res.type('text/plain').send(
+    `SUCCESS! Click to open script page: /script?sid=${sess.sid}`
+  );
+});
+
+app.get('/script', (req, res) => {
+  const sess = getSession(req);
+  if (!sess || !sess.scriptUnlocked) {
+    penalize(req, 'direct_script_bypass');
+    return res.status(403).type('text/plain').send('Unauthorized access. Access locked.');
+  }
+  sess.scriptUnlocked = false; // single-use delivery per completed run
+  res.type('text/plain').send(`loadstring(game:HttpGet("${SCRIPT_URL}"))()`);
+});
+
+app.listen(PORT, () => {
+  console.log(`Kain Hub server running on http://localhost:${PORT}`);
+});
