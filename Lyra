@@ -1,0 +1,2270 @@
+pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Lyra hub", Text = "Starting...", Duration = 3 }) end)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local Lighting = game:GetService("Lighting")
+local TextChatService = game:GetService("TextChatService")
+local lp = Players.LocalPlayer
+local RGB, V3, CF, CA = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
+local MAT, PT = Enum.Material, Enum.PartType
+local genv = (getgenv and getgenv()) or _G
+if genv.LyraUnload then pcall(genv.LyraUnload) end
+local WHITE = Color3.new(1, 1, 1)
+local ACC = RGB(120, 90, 255)
+local OOF = "rbxasset://sounds/uuhhh.mp3"
+local SKY_IMAGE = "rbxassetid://100430314497798"
+local conns, cleanups, Updaters = {}, {}, {}
+local alive = true
+local function connect(sig, fn) local c = sig:Connect(fn) table.insert(conns, c) return c end
+local function onCleanup(fn) table.insert(cleanups, fn) end
+local function new(cls, props, parent)
+local o = Instance.new(cls)
+for k, v in pairs(props or {}) do o[k] = v end
+if parent then o.Parent = parent end
+return o
+end
+local function corner(o, r) return new("UICorner", { CornerRadius = UDim.new(0, r) }, o) end
+local function rnd(a, b) return a + math.random() * (b - a) end
+local function lerp(a, b, t) return a + (b - a) * t end
+local function ease(t) return t < 0.5 and 2 * t * t or 1 - ((-2 * t + 2) ^ 2) / 2 end
+local function getCam() return workspace.CurrentCamera end
+local function getRoot(p) local c = (p or lp).Character return c and c:FindFirstChild("HumanoidRootPart") end
+local function shuffle(t)
+for i = #t, 2, -1 do
+local j = math.random(i)
+t[i], t[j] = t[j], t[i]
+end
+end
+local function guiParent()
+if gethui then
+local ok, h = pcall(gethui)
+if ok and h then return h end
+end
+local ok = pcall(function() return game:GetService("CoreGui").Name end)
+if ok then return game:GetService("CoreGui") end
+return lp:WaitForChild("PlayerGui")
+end
+local LY = { SafeMap = false, NB = false, NBS = {}, needPW = false, lastPW = 0, BIN = "11010010100100010101001010101", PUR = RGB(150, 70, 255), PURG = RGB(210, 160, 255), SF = { matrix = true, glitch = true, pulse = true, darkness = true }, PK = { bring = true, launch = true, spinp = true, float = true, flip = true, shake = true, orbit = true, sink = true } }
+local FXF = new("Folder", { Name = "Lyra_FX" }, workspace)
+onCleanup(function() FXF:Destroy() end)
+local function exclusions()
+local ex = { FXF }
+for _, p in ipairs(Players:GetPlayers()) do if p.Character then table.insert(ex, p.Character) end end
+return ex
+end
+local function groundAt(pos)
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = exclusions()
+local r = workspace:Raycast(pos + V3(0, 6, 0), V3(0, -150, 0), params)
+return r and r.Position.Y or nil
+end
+local function sfx(pos, id, vol)
+pcall(function()
+local p = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Position = pos }, FXF)
+local s = new("Sound", { SoundId = id, Volume = vol or 1, RollOffMaxDistance = 250 }, p)
+s:Play()
+Debris:AddItem(p, 5)
+end)
+end
+local function isExcluded(d, set)
+local a = d
+while a and a ~= workspace do
+if set[a] then return true end
+a = a.Parent
+end
+return false
+end
+local function collectMapParts()
+local set = { [FXF] = true }
+local cam = workspace.CurrentCamera
+if cam then set[cam] = true end
+for _, p in ipairs(Players:GetPlayers()) do if p.Character then set[p.Character] = true end end
+local out = {}
+for _, d in ipairs(workspace:GetDescendants()) do
+if d:IsA("BasePart") and not d:IsA("Terrain") and not isExcluded(d, set) then out[#out + 1] = d end
+end
+return out
+end
+local State = { lang = "en" }
+local S = {
+en = {
+pick = "Choose language  |  اختر اللغة",
+welcome = "Welcome", admin = "Admin", troll = "Troll Map", event = "Event", settings = "Settings",
+w_title = "Lyra hub | ADMIN v6", w_text = "✨After a break, I'm back again with a stronger version and more powerful features!✨", w_text2 = "",
+target = "Target players", me = "Me", random = "Random", all = "All players",
+refresh = "Refresh players", theme = "Interface color", language = "Language",
+nobody = "No target found", fail = "Could not run this command", loading_fail = "Could not load the interface library",
+bk_out = "Back to the map",
+},
+}
+local function T(k) return S[State.lang][k] or k end
+local WindUI, Window
+local function notify(text)
+pcall(function() WindUI:Notify({ Title = "Lyra hub", Content = text, Duration = 3 }) end)
+end
+local function hideInto(saved, ch)
+for _, o in ipairs(ch:GetDescendants()) do
+if (o:IsA("BasePart") or o:IsA("Decal") or o:IsA("Texture")) and saved[o] == nil then
+saved[o] = o.Transparency
+o.Transparency = 1
+end
+end
+local hum = ch:FindFirstChildOfClass("Humanoid")
+if hum and saved.__dist == nil then
+saved.__dist = hum.DisplayDistanceType
+hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+end
+end
+local function restoreSaved(saved, ch)
+for o, t in pairs(saved) do
+if typeof(o) == "Instance" and o.Parent then o.Transparency = t end
+end
+local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+if hum and saved.__dist ~= nil then hum.DisplayDistanceType = saved.__dist end
+end
+local function hideChar(ch)
+local saved = {}
+hideInto(saved, ch)
+return function() restoreSaved(saved, ch) end
+end
+local function cloneChar(ch)
+pcall(function() ch.Archivable = true end)
+local c = ch:Clone()
+if not c then return nil end
+for _, d in ipairs(c:GetDescendants()) do
+if d:IsA("BaseScript") then d:Destroy() end
+if d:IsA("BasePart") then d.Anchored = true d.CanCollide = false end
+end
+if not c.PrimaryPart then c.PrimaryPart = c:FindFirstChild("HumanoidRootPart") end
+local h = c:FindFirstChildOfClass("Humanoid")
+if h then h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+return c
+end
+local Active = {}
+local function release(plr)
+local a = Active[plr]
+if not a then return end
+Active[plr] = nil
+for _, o in ipairs(a.objs) do pcall(function() o:Destroy() end) end
+pcall(a.restore)
+end
+local function begin(plr, kind)
+release(plr)
+local ch = plr.Character
+local root = ch and ch:FindFirstChild("HumanoidRootPart")
+if not root then return nil end
+local clone = cloneChar(ch)
+if not clone then return nil end
+clone.Parent = FXF
+local restoreHide = hideChar(ch)
+local a = { kind = kind, clone = clone, objs = { clone }, restore = restoreHide, cf = root.CFrame, ch = ch, t = 0 }
+if plr == lp and (kind == "dead" or kind == "killplus") then
+local was = root.Anchored
+root.Anchored = true
+a.restore = function()
+restoreHide()
+pcall(function() root.Anchored = was end)
+end
+end
+Active[plr] = a
+return a
+end
+onCleanup(function() for plr in pairs(Active) do release(plr) end end)
+local function hookPlayer(plr)
+connect(plr.CharacterRemoving, function()
+local a = Active[plr]
+if a and a.kind ~= "backroom" and a.kind ~= "hal" then release(plr) end
+end)
+end
+for _, p in ipairs(Players:GetPlayers()) do hookPlayer(p) end
+connect(Players.PlayerAdded, hookPlayer)
+connect(Players.PlayerRemoving, function(plr) release(plr) end)
+local function bloodAt(a, pos, gy)
+local src = new("Part", { Anchored = true, CanCollide = false, CanQuery = false, Transparency = 1, Position = pos }, FXF)
+table.insert(a.objs, src)
+local em = new("ParticleEmitter", {
+Color = ColorSequence.new(RGB(150, 0, 10)), Rate = 0, Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(10, 26),
+SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new(0.5), Transparency = NumberSequence.new(0, 1), Acceleration = V3(0, -40, 0),
+}, src)
+em:Emit(60)
+local pool = new("Part", {
+Shape = PT.Cylinder, Size = V3(0.06, 1, 1), Color = RGB(110, 0, 10), Anchored = true,
+CanCollide = false, CanQuery = false, CanTouch = false, CFrame = CF(pos.X, gy + 0.06, pos.Z) * CA(0, 0, math.pi / 2),
+}, FXF)
+table.insert(a.objs, pool)
+TweenService:Create(pool, TweenInfo.new(0.8), { Size = V3(0.06, 8, 8) }):Play()
+return pool
+end
+local function killSelf()
+local ch = lp.Character
+local root = ch and ch:FindFirstChild("HumanoidRootPart")
+local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+if not (root and hum) or hum.Health <= 0 then return false end
+local pos = root.Position
+local a = { objs = {} }
+local gy = groundAt(pos) or (pos.Y - 3)
+sfx(pos, OOF, 1)
+bloodAt(a, pos, gy)
+for _, o in ipairs(a.objs) do Debris:AddItem(o, 9) end
+for _, d in ipairs(ch:GetDescendants()) do
+if d:IsA("Motor6D") then d:Destroy() end
+end
+hum.Health = 0
+for _, d in ipairs(ch:GetDescendants()) do
+if d:IsA("BasePart") then
+local out = d.Position - pos
+out = out.Magnitude > 0.1 and out.Unit or V3(0, 1, 0)
+d.AssemblyLinearVelocity = out * rnd(8, 20) + V3(rnd(-4, 4), rnd(10, 22), rnd(-4, 4))
+d.AssemblyAngularVelocity = V3(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12))
+end
+end
+return true
+end
+local function kill(plr, hold)
+if plr == lp then return killSelf() end
+local a = begin(plr, "dead")
+if not a then return false end
+local c = a.clone
+local hum = c:FindFirstChildOfClass("Humanoid")
+if hum then hum:Destroy() end
+for _, d in ipairs(c:GetDescendants()) do
+if d:IsA("JointInstance") then d:Destroy() end
+end
+local pos = a.cf.Position
+local pieces = {}
+for _, d in ipairs(c:GetDescendants()) do
+if d:IsA("BasePart") then
+if d.Name == "HumanoidRootPart" then
+d:Destroy()
+else
+d.Anchored = false
+d.CanCollide = true
+local out = d.Position - pos
+out = out.Magnitude > 0.1 and out.Unit or V3(0, 1, 0)
+d.AssemblyLinearVelocity = out * rnd(8, 20) + V3(rnd(-4, 4), rnd(10, 22), rnd(-4, 4))
+d.AssemblyAngularVelocity = V3(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12))
+table.insert(pieces, d)
+end
+end
+end
+local gy = groundAt(pos) or (pos.Y - 3)
+sfx(pos, OOF, 1)
+local pool = bloodAt(a, pos, gy)
+task.delay(hold or 8, function()
+if Active[plr] ~= a then return end
+for _, p in ipairs(pieces) do
+if p.Parent then TweenService:Create(p, TweenInfo.new(0.7), { Transparency = 1 }):Play() end
+end
+TweenService:Create(pool, TweenInfo.new(0.7), { Transparency = 1 }):Play()
+task.wait(0.8)
+if Active[plr] == a then release(plr) end
+end)
+return true
+end
+local Kicked = {}
+local function listVisible(plr, vis)
+local ok, core = pcall(function() return game:GetService("CoreGui") end)
+if not ok then return end
+local id = tostring(plr.UserId)
+pcall(function()
+for _, d in ipairs(core:GetDescendants()) do
+if d:IsA("GuiObject") and (d.Name == "p_" .. id or d.Name == "PlayerEntry_" .. id or d.Name == id) then
+d.Visible = vis
+end
+end
+end)
+end
+local function kickHide(plr)
+if Kicked[plr] then return true end
+release(plr)
+Kicked[plr] = { saved = {}, ch = nil }
+return true
+end
+local function unkick(plr)
+local k = Kicked[plr]
+if not k then return end
+Kicked[plr] = nil
+if k.ch then restoreSaved(k.saved, k.ch) end
+listVisible(plr, true)
+end
+local kAcc = 0
+Updaters.kick = function(dt)
+kAcc = kAcc + dt
+if kAcc < 0.5 then return end
+kAcc = 0
+for plr, k in pairs(Kicked) do
+if not plr.Parent then
+Kicked[plr] = nil
+else
+local ch = plr.Character
+if ch then
+if k.ch ~= ch then k.saved = {} k.ch = ch end
+hideInto(k.saved, ch)
+end
+listVisible(plr, false)
+end
+end
+end
+onCleanup(function() for plr in pairs(Kicked) do unkick(plr) end end)
+local Jailed = {}
+local JAIL_COL = RGB(150, 70, 255)
+local function cage(pos, gy, objs, solid)
+local function wall(size, cf)
+local q = new("Part", {
+Size = size, Color = JAIL_COL, Material = MAT.Glass, Transparency = 0.25, Reflectance = 0.1,
+Anchored = true, CanCollide = solid, CanQuery = false, CanTouch = false, CFrame = cf,
+}, FXF)
+table.insert(objs, q)
+end
+local y = gy + 3.5
+wall(V3(5, 7, 0.6), CF(pos.X, y, pos.Z - 2.4))
+wall(V3(5, 7, 0.6), CF(pos.X, y, pos.Z + 2.4))
+wall(V3(0.6, 7, 5), CF(pos.X - 2.4, y, pos.Z))
+wall(V3(0.6, 7, 5), CF(pos.X + 2.4, y, pos.Z))
+wall(V3(5, 0.6, 5), CF(pos.X, gy + 7.2, pos.Z))
+wall(V3(5, 0.6, 5), CF(pos.X, gy - 0.3, pos.Z))
+end
+local function jail(plr)
+if Jailed[plr] then return true end
+if plr == lp then
+local root = getRoot()
+if not root then return false end
+local objs = {}
+cage(root.Position, root.Position.Y - 3, objs, true)
+Jailed[plr] = { objs = objs }
+return true
+end
+local a = begin(plr, "jail")
+if not a then return false end
+cage(a.cf.Position, a.cf.Position.Y - 3, a.objs, false)
+Jailed[plr] = { puppet = a }
+return true
+end
+local function unjail(plr)
+local j = Jailed[plr]
+if not j then return end
+Jailed[plr] = nil
+if j.objs then for _, o in ipairs(j.objs) do pcall(function() o:Destroy() end) end end
+if j.puppet and Active[plr] == j.puppet then release(plr) end
+end
+local function unjailAll() for plr in pairs(Jailed) do unjail(plr) end end
+onCleanup(unjailAll)
+local Back = { folder = nil, spawn = nil, saved = nil, lights = {}, watcher = nil, cells = {}, lsave = nil, fx = {} }
+local function backLight(on)
+if on then
+if Back.lsave then return end
+Back.lsave = {}
+for _, k in ipairs({ "Ambient", "OutdoorAmbient", "Brightness", "FogColor", "FogStart", "FogEnd", "ExposureCompensation" }) do
+local ok, v = pcall(function() return Lighting[k] end)
+if ok then Back.lsave[k] = v end
+end
+pcall(function()
+Lighting.Ambient = RGB(96, 86, 44)
+Lighting.OutdoorAmbient = RGB(96, 86, 44)
+Lighting.Brightness = 1
+Lighting.FogColor = RGB(118, 106, 52)
+Lighting.FogStart = 30
+Lighting.FogEnd = 240
+Lighting.ExposureCompensation = 0
+end)
+table.insert(Back.fx, new("ColorCorrectionEffect", { TintColor = RGB(255, 244, 205), Saturation = -0.08, Contrast = 0.1, Brightness = -0.02 }, Lighting))
+table.insert(Back.fx, new("BloomEffect", { Intensity = 0.35, Size = 24, Threshold = 1.1 }, Lighting))
+else
+if Back.lsave then
+for k, v in pairs(Back.lsave) do pcall(function() Lighting[k] = v end) end
+Back.lsave = nil
+end
+for _, o in ipairs(Back.fx) do pcall(function() o:Destroy() end) end
+Back.fx = {}
+end
+end
+local BACKROOM_ASSET = 0
+local function buildBackroom()
+if Back.folder and Back.folder.Parent then return true end
+local fh = workspace.FallenPartsDestroyHeight
+local base = (fh <= -450) and -330 or (fh + 120)
+local n, cell, H, th = 11, 20, 14, 1.4
+local f = new("Folder", { Name = "Lyra_Backroom" }, FXF)
+local size = n * cell
+local ox, oz = -size / 2, -size / 2
+local function P(sz, pos, color, mat, extra)
+local p = new("Part", { Size = sz, Position = pos, Color = color, Material = mat or MAT.SmoothPlastic, Anchored = true, CanCollide = true }, f)
+if extra then for k, v in pairs(extra) do p[k] = v end end
+return p
+end
+local WALL_UP = RGB(214, 192, 98)
+local WALL_LOW = RGB(150, 128, 58)
+local RAIL = RGB(104, 84, 36)
+local NOCOL = { CanCollide = false, CanQuery = false }
+P(V3(size + 10, 3, size + 10), V3(0, base - 1.5, 0), RGB(116, 100, 52), MAT.Fabric)
+P(V3(size + 10, 2, size + 10), V3(0, base + H + 1, 0), RGB(196, 188, 150), MAT.Concrete)
+local visited, east, south = {}, {}, {}
+for i = 1, n do
+visited[i], east[i], south[i] = {}, {}, {}
+for j = 1, n do visited[i][j] = false east[i][j] = true south[i][j] = true end
+end
+local mid = math.ceil(n / 2)
+local stack = { { mid, mid } }
+visited[mid][mid] = true
+while #stack > 0 do
+local c = stack[#stack]
+local opts = {}
+for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+local ni, nj = c[1] + d[1], c[2] + d[2]
+if ni >= 1 and ni <= n and nj >= 1 and nj <= n and not visited[ni][nj] then table.insert(opts, { ni, nj, d }) end
+end
+if #opts == 0 then
+table.remove(stack)
+else
+local o = opts[math.random(#opts)]
+visited[o[1]][o[2]] = true
+if o[3][1] == 1 then east[c[1]][c[2]] = false
+elseif o[3][1] == -1 then east[o[1]][o[2]] = false
+elseif o[3][2] == 1 then south[c[1]][c[2]] = false
+else south[o[1]][o[2]] = false end
+table.insert(stack, { o[1], o[2] })
+end
+end
+for i = 1, n - 1 do
+for j = 1, n - 1 do
+if math.random() < 0.34 then east[i][j] = false end
+if math.random() < 0.34 then south[i][j] = false end
+end
+end
+local function cellPos(i, j) return V3(ox + (i - 0.5) * cell, base, oz + (j - 0.5) * cell) end
+local function wall(sz, pos)
+local lowH = 4.6
+P(V3(sz.X, lowH, sz.Z), pos + V3(0, lowH / 2, 0), WALL_LOW, MAT.SmoothPlastic)
+P(V3(sz.X, H - lowH, sz.Z), pos + V3(0, lowH + (H - lowH) / 2, 0), WALL_UP, MAT.SmoothPlastic)
+P(V3(sz.X + 0.3, 0.35, sz.Z + 0.3), pos + V3(0, lowH, 0), RAIL, MAT.Wood, NOCOL)
+P(V3(sz.X + 0.25, 0.7, sz.Z + 0.25), pos + V3(0, 0.35, 0), RAIL, MAT.Wood, NOCOL)
+end
+for i = 1, n do
+for j = 1, n do
+local c = cellPos(i, j)
+local tone = 116 + math.random(-6, 6)
+P(V3(cell, 0.12, cell), c + V3(0, 0.06, 0), RGB(tone + 22, tone + 6, 56), MAT.Fabric, NOCOL)
+if east[i][j] then wall(V3(th, H, cell + th), c + V3(cell / 2, 0, 0)) end
+if south[i][j] then wall(V3(cell + th, H, th), c + V3(0, 0, cell / 2)) end
+if i == 1 then wall(V3(th, H, cell + th), c - V3(cell / 2, 0, 0)) end
+if j == 1 then wall(V3(cell + th, H, th), c - V3(0, 0, cell / 2)) end
+P(V3(cell, 0.15, 0.35), c + V3(0, H - 0.08, cell / 2), RGB(150, 142, 104), MAT.Concrete, NOCOL)
+P(V3(0.35, 0.15, cell), c + V3(cell / 2, H - 0.08, 0), RGB(150, 142, 104), MAT.Concrete, NOCOL)
+if (i + j) % 2 == 0 then
+P(V3(8.5, 0.4, 3), c + V3(0, H - 0.2, 0), RGB(96, 92, 80), MAT.Metal, NOCOL)
+local panel = P(V3(7.6, 0.3, 2.2), c + V3(0, H - 0.4, 0), RGB(255, 248, 215), MAT.Neon, NOCOL)
+if (i * j) % 3 ~= 1 then
+local l = new("PointLight", { Color = RGB(255, 238, 180), Range = 30, Brightness = 1 }, panel)
+table.insert(Back.lights, { light = l, base = 1 })
+end
+end
+if math.random() < 0.1 then
+local px, pz = (math.random() < 0.5 and -1 or 1) * rnd(3, 6), (math.random() < 0.5 and -1 or 1) * rnd(3, 6)
+P(V3(2.4, H, 2.4), c + V3(px, H / 2, pz), WALL_UP, MAT.SmoothPlastic)
+P(V3(2.7, 1.2, 2.7), c + V3(px, 0.6, pz), RAIL, MAT.Wood, NOCOL)
+end
+if math.random() < 0.12 then
+local dust = P(V3(cell - 4, 1, cell - 4), c + V3(0, 6, 0), WHITE, nil, { Transparency = 1, CanCollide = false, CanQuery = false })
+new("ParticleEmitter", {
+Color = ColorSequence.new(RGB(255, 240, 190)), Rate = 4, Lifetime = NumberRange.new(5, 8), Speed = NumberRange.new(0.2, 0.8),
+Size = NumberSequence.new(0.18), Transparency = NumberSequence.new(0.5, 1), LightEmission = 0.5,
+}, dust)
+end
+if math.random() < 0.15 then
+local sx, sz2 = rnd(-6, 6), rnd(-6, 6)
+P(V3(0.05, rnd(4, 9), rnd(4, 9)), c + V3(sx, 0.14, sz2), RGB(70, 60, 32), MAT.SmoothPlastic,
+{ Shape = PT.Cylinder, Transparency = 0.3, CanCollide = false, CFrame = CF(c + V3(sx, 0.14, sz2)) * CA(0, 0, math.pi / 2) })
+end
+if math.random() < 0.45 then
+local dx, dz, dd = rnd(-7, 7), rnd(-7, 7), rnd(3, 9)
+P(V3(0.04, dd, dd * rnd(0.6, 1.2)), c + V3(dx, 0.16, dz), RGB(58 + math.random(0, 14), 46 + math.random(0, 10), 24), MAT.Slate, { Shape = PT.Cylinder, Transparency = rnd(0.35, 0.6), CanCollide = false, CanQuery = false, CFrame = CF(c + V3(dx, 0.16, dz)) * CA(0, 0, math.pi / 2) })
+end
+if math.random() < 0.09 then
+local dx, dz, dd = rnd(-6, 6), rnd(-6, 6), rnd(2.5, 6)
+P(V3(0.03, dd, dd), c + V3(dx, 0.18, dz), RGB(80, 92, 92), MAT.Glass, { Shape = PT.Cylinder, Transparency = 0.55, Reflectance = 0.35, CanCollide = false, CanQuery = false, CFrame = CF(c + V3(dx, 0.18, dz)) * CA(0, 0, math.pi / 2) })
+end
+for _ = 1, math.random(0, 3) do
+local px2, pz2 = rnd(-8, 8), rnd(-8, 8)
+P(V3(1.1, 0.03, 1.5), c + V3(px2, 0.17, pz2), RGB(225, 222, 205), MAT.SmoothPlastic, { CanCollide = false, CanQuery = false, CFrame = CF(c + V3(px2, 0.17, pz2)) * CA(0, rnd(0, 6.28), 0) })
+end
+if math.random() < 0.2 then
+local dx, dz, dd = rnd(-6, 6), rnd(-6, 6), rnd(2, 6)
+P(V3(0.03, dd, dd), c + V3(dx, H - 0.04, dz), RGB(122, 100, 44), MAT.SmoothPlastic, { Shape = PT.Cylinder, Transparency = rnd(0.35, 0.6), CanCollide = false, CanQuery = false, CFrame = CF(c + V3(dx, H - 0.04, dz)) * CA(0, 0, math.pi / 2) })
+end
+if math.random() < 0.06 then
+local dx, dz = rnd(-6, 6), rnd(-6, 6)
+P(V3(4, 0.2, 4), c + V3(dx, 0.9, dz), RGB(196, 190, 160), MAT.Concrete, { CanCollide = false, CanQuery = false, CFrame = CF(c + V3(dx, 0.9, dz)) * CA(rnd(0.2, 0.45), rnd(0, 6.28), 0) })
+end
+if math.random() < 0.07 then
+local dx, dz = rnd(-7, 7), rnd(-7, 7)
+local box = P(V3(2.2, 1.6, 2.2), c + V3(dx, 0.9, dz), RGB(150, 112, 68), MAT.Wood, { CFrame = CF(c + V3(dx, 0.9, dz)) * CA(0, rnd(0, 6.28), 0) })
+end
+table.insert(Back.cells, c)
+end
+end
+local sp = cellPos(mid, mid)
+Back.spawn = sp + V3(0, 4, 0)
+local signPart = P(V3(1, 1, 1), sp + V3(0, 9, 0), WHITE, nil, { Transparency = 1, CanCollide = false })
+local bb = new("BillboardGui", { Size = UDim2.fromOffset(300, 90), AlwaysOnTop = false, MaxDistance = 90 }, signPart)
+new("TextLabel", { Size = UDim2.new(1, 0, 0.6, 0), BackgroundTransparency = 1, Text = "LEVEL 0", Font = Enum.Font.GothamBlack, TextSize = 40, TextColor3 = RGB(255, 230, 120), TextStrokeTransparency = 0.4 }, bb)
+new("TextLabel", { Position = UDim2.fromScale(0, 0.6), Size = UDim2.new(1, 0, 0.4, 0), BackgroundTransparency = 1, Text = "THE LOBBY", Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = WHITE, TextStrokeTransparency = 0.5 }, bb)
+local ex = cellPos(n, n)
+local exitPart = P(V3(4, 1.4, 0.3), ex + V3(0, H - 2, -cell / 2 + 1.2), RGB(255, 40, 40), MAT.Neon, { CanCollide = false })
+new("PointLight", { Color = RGB(255, 40, 40), Range = 22, Brightness = 2 }, exitPart)
+local sg = new("SurfaceGui", { Face = Enum.NormalId.Front }, exitPart)
+new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "EXIT", Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = WHITE }, sg)
+local m = new("Model", { Name = "Watcher" }, f)
+local function wp(sz, pos, col, mat, shape)
+return new("Part", { Size = sz, Position = pos, Color = col, Material = mat or MAT.SmoothPlastic, Shape = shape or PT.Block, Anchored = true, CanCollide = false, CanQuery = false }, m)
+end
+local wpos = cellPos(1, n)
+wp(V3(1.4, 9, 1.4), wpos + V3(0, 4.5, 0), RGB(6, 6, 8))
+wp(V3(2.6, 2.6, 2.6), wpos + V3(0, 10.2, 0), RGB(4, 4, 6), nil, PT.Ball)
+wp(V3(0.45, 0.7, 0.2), wpos + V3(-0.55, 10.5, -1.2), WHITE, MAT.Neon)
+wp(V3(0.45, 0.7, 0.2), wpos + V3(0.55, 10.5, -1.2), WHITE, MAT.Neon)
+wp(V3(0.5, 7, 0.5), wpos + V3(-1.6, 5.5, 0), RGB(6, 6, 8))
+wp(V3(0.5, 7, 0.5), wpos + V3(1.6, 5.5, 0), RGB(6, 6, 8))
+Back.watcher = { model = m, pos = wpos }
+Back.folder = f
+return true
+end
+local fAcc = 0
+Updaters.backroom = function(dt)
+if not (Back.folder and Back.folder.Parent) then return end
+fAcc = fAcc + dt
+if fAcc >= 0.1 then
+fAcc = 0
+for _ = 1, 3 do
+local l = #Back.lights > 0 and Back.lights[math.random(#Back.lights)]
+if l then l.light.Brightness = (math.random() < 0.18) and 0 or l.base end
+end
+end
+local root = getRoot()
+local w = Back.watcher
+if root and w and (root.Position - w.pos).Magnitude < 260 then
+local look = V3(root.Position.X, w.pos.Y, root.Position.Z)
+if (look - w.pos).Magnitude > 1 then
+w.model:PivotTo(CFrame.lookAt(w.pos, look) * CF(0, 0, 0) * CA(0, math.pi, 0) * CA(0, math.pi, 0) * CF(0, 0, 0))
+end
+end
+end
+local function toBackroom(plr)
+if not buildBackroom() then return false end
+if plr == lp then
+local root = getRoot()
+if not root then return false end
+if not Back.saved then Back.saved = root.CFrame end
+backLight(true)
+root.AssemblyLinearVelocity = Vector3.zero
+root.CFrame = CF(Back.spawn)
+return true
+end
+local a = begin(plr, "backroom")
+if not a then return false end
+local c = V3(Back.spawn.X + rnd(-7, 7), Back.spawn.Y - 4, Back.spawn.Z + rnd(-7, 7))
+a.clone:PivotTo(CF(c + V3(0, 3.1, 0)) * CA(0, rnd(0, 6.28), 0))
+return true
+end
+local function leaveBackroom()
+backLight(false)
+local root = getRoot()
+if root and Back.saved then
+root.AssemblyLinearVelocity = Vector3.zero
+root.CFrame = Back.saved
+end
+Back.saved = nil
+for plr, a in pairs(Active) do
+if a.kind == "backroom" then release(plr) end
+end
+end
+onCleanup(function()
+leaveBackroom()
+if Back.folder then pcall(function() Back.folder:Destroy() end) end
+end)
+local function relpath(inst, root)
+local names, c = {}, inst
+while c and c ~= root do table.insert(names, 1, c.Name) c = c.Parent end
+return table.concat(names, "/")
+end
+local SkinNames = { "Clown", "Giant Head", "Rubber Duck", "Rainbow Disco" }
+local SelfSkin = nil
+Updaters.selfskin = function(dt)
+local k = SelfSkin
+if not k then return end
+if lp.Character ~= k.ch or not k.ch.Parent then
+SelfSkin = nil
+for _, o in ipairs(k.objs) do pcall(function() o:Destroy() end) end
+return
+end
+if k.rainbow then
+k.t = k.t + dt
+for i, p in ipairs(k.parts) do
+if p.Parent then p.Color = Color3.fromHSV((k.t * 0.6 + i * 0.07) % 1, 0.9, 1) end
+end
+end
+end
+local rbT = 0
+local Sel = { v = "Me" }
+local function resolveTargets()
+local v = Sel.v
+if v == T("me") then return { lp } end
+if v == T("random") then
+local l = Players:GetPlayers()
+return { l[math.random(#l)] }
+end
+if v == T("all") then
+local l = {}
+for _, p in ipairs(Players:GetPlayers()) do if p ~= lp then table.insert(l, p) end end
+return l
+end
+local p = Players:FindFirstChild(v)
+return p and { p } or {}
+end
+local function resolveArg(arg)
+arg = arg:lower()
+if arg == "me" or arg == "self" then return { lp } end
+if arg == "all" or arg == "others" or arg == "everyone" then
+local l = {}
+for _, p in ipairs(Players:GetPlayers()) do if p ~= lp then table.insert(l, p) end end
+return l
+end
+if arg == "random" then
+local l = Players:GetPlayers()
+return { l[math.random(#l)] }
+end
+for _, p in ipairs(Players:GetPlayers()) do
+if p.Name:lower():sub(1, #arg) == arg or p.DisplayName:lower():sub(1, #arg) == arg then return { p } end
+end
+return {}
+end
+local Loop = { on = false, thread = nil }
+local function setLoopKill(v)
+Loop.on = v
+if v and not Loop.thread then
+Loop.thread = task.spawn(function()
+while Loop.on and alive do
+for _, p in ipairs(resolveTargets()) do
+if p and p.Parent then pcall(kill, p, 3) end
+end
+local t0 = os.clock()
+while Loop.on and alive and os.clock() - t0 < 5 do task.wait(0.2) end
+end
+Loop.thread = nil
+end)
+end
+end
+local Queues = {}
+local function startQueue(list, secs, fn, onDone, tag)
+table.insert(Queues, { list = list, idx = 1, carry = 0, secs = math.max(secs, 0.1), fn = fn, done = onDone, tag = tag })
+end
+local function cancelQueues(tag)
+for i = #Queues, 1, -1 do if Queues[i].tag == tag then table.remove(Queues, i) end end
+end
+Updaters.queue = function(dt)
+for i = #Queues, 1, -1 do
+local q = Queues[i]
+q.carry = q.carry + #q.list * dt / q.secs
+local take = math.floor(q.carry)
+q.carry = q.carry - take
+for _ = 1, take do
+local item = q.list[q.idx]
+if item == nil then break end
+q.idx = q.idx + 1
+pcall(q.fn, item)
+end
+if q.idx > #q.list then
+table.remove(Queues, i)
+if q.done then pcall(q.done) end
+end
+end
+end
+local function startFalling()
+for _, plr in ipairs(Players:GetPlayers()) do
+if plr ~= lp then
+local a = begin(plr, "fall")
+if a then
+a.vel = Vector3.zero
+a.reset = a.cf
+a.av = V3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2))
+end
+end
+end
+end
+local function stopFalling()
+for plr, a in pairs(Active) do
+if a.kind == "fall" then release(plr) end
+end
+end
+Updaters.fall = function(dt)
+for _, a in pairs(Active) do
+if a.kind == "fall" and a.vel then
+a.vel = a.vel + V3(0, -70, 0) * dt
+local pos = a.cf.Position + a.vel * dt
+a.cf = CF(pos) * (a.cf - a.cf.Position) * CA(a.av.X * dt, a.av.Y * dt, a.av.Z * dt)
+a.clone:PivotTo(a.cf)
+if pos.Y < a.reset.Position.Y - 450 then a.cf = a.reset a.vel = Vector3.zero end
+end
+end
+end
+onCleanup(stopFalling)
+local FallSave
+local function setFallHeight()
+if FallSave == nil then FallSave = workspace.FallenPartsDestroyHeight end
+pcall(function() workspace.FallenPartsDestroyHeight = -1e8 end)
+end
+local function restoreFallHeight()
+if FallSave ~= nil then
+local v = FallSave
+pcall(function() workspace.FallenPartsDestroyHeight = v end)
+FallSave = nil
+end
+end
+onCleanup(restoreFallHeight)
+local MapDel = { list = {}, mySaved = nil }
+local function startMapDelete(secs)
+local parts = collectMapParts()
+shuffle(parts)
+startQueue(parts, secs, function(p)
+if p.Parent then
+table.insert(MapDel.list, { p, p.Parent })
+p.Parent = nil
+end
+end, nil, "mapdel")
+end
+local function restoreDeleted()
+cancelQueues("mapdel")
+for i = #MapDel.list, 1, -1 do
+local r = MapDel.list[i]
+pcall(function() r[1].Parent = r[2] end)
+end
+MapDel.list = {}
+end
+onCleanup(restoreDeleted)
+local Burned, FireCount = {}, 0
+local function burnPart(p)
+if Burned[p] or not p.Parent then return end
+local rec = { c = p.Color, m = p.Material, fx = {} }
+Burned[p] = rec
+p.Color = RGB(14, 14, 14)
+p.Material = MAT.Slate
+if FireCount < 450 and (p.Size.Magnitude > 7 or math.random() < 0.25) then
+FireCount = FireCount + 1
+local sz = math.clamp(math.max(p.Size.X, p.Size.Y, p.Size.Z) * 0.7, 4, 20)
+local f = new("Fire", { Size = sz, Heat = math.min(25, sz), Color = RGB(255, 130, 0), SecondaryColor = RGB(255, 40, 0) }, p)
+rec.fx[1] = f
+Debris:AddItem(f, 60)
+if math.random() < 0.4 then
+rec.fx[2] = new("Smoke", { Size = sz * 0.4, Opacity = 0.25, RiseVelocity = 5, Color = RGB(40, 40, 40) }, p)
+Debris:AddItem(rec.fx[2], 60)
+end
+end
+end
+local function burnMap()
+local parts = collectMapParts()
+local root = getRoot()
+if root then
+local o = root.Position
+table.sort(parts, function(a, b) return (a.Position - o).Magnitude < (b.Position - o).Magnitude end)
+end
+startQueue(parts, 12, burnPart, nil, "burn")
+end
+local function restoreBurn()
+cancelQueues("burn")
+for p, rec in pairs(Burned) do
+if p and p.Parent then pcall(function() p.Color = rec.c p.Material = rec.m end) end
+for _, x in pairs(rec.fx) do pcall(function() x:Destroy() end) end
+end
+Burned, FireCount = {}, 0
+end
+onCleanup(restoreBurn)
+local LightSave
+local function saveLight()
+if LightSave then return end
+LightSave = {}
+for _, p in ipairs({ "Ambient", "OutdoorAmbient", "Brightness", "ColorShift_Top", "ExposureCompensation", "FogEnd", "FogColor", "ClockTime" }) do
+local ok, v = pcall(function() return Lighting[p] end)
+if ok then LightSave[p] = v end
+end
+end
+local function restoreLight()
+if not LightSave then return end
+for p, v in pairs(LightSave) do pcall(function() Lighting[p] = v end) end
+LightSave = nil
+end
+onCleanup(restoreLight)
+local Hal = { on = false, busy = false, folder = nil, anim = nil, saved = nil, spawn = nil, center = nil }
+local function camRestore()
+local cam = getCam()
+cam.CameraType = Enum.CameraType.Custom
+local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+if hum then cam.CameraSubject = hum end
+end
+local function islandClear()
+if Hal.folder then pcall(function() Hal.folder:Destroy() end) end
+Hal.folder, Hal.anim = nil, nil
+end
+onCleanup(islandClear)
+local MapSaved = {}
+local function saveMapPart(p)
+if not MapSaved[p] then MapSaved[p] = { anch = p.Anchored, cf = p.CFrame, tr = p.Transparency, cc = p.CanCollide } end
+end
+local function overlapParams()
+local params = OverlapParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = exclusions()
+return params
+end
+local function blast(pos, radius, power, limit)
+if LY.SafeMap then return end
+local n = 0
+for _, p in ipairs(workspace:GetPartBoundsInRadius(pos, radius, overlapParams())) do
+if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 120 then
+saveMapPart(p)
+p.Anchored = false
+local d = p.Position - pos
+local dir = d.Magnitude > 0.1 and d.Unit or V3(0, 1, 0)
+p.AssemblyLinearVelocity = dir * power + V3(0, power * 0.6, 0)
+p.AssemblyAngularVelocity = V3(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8))
+n = n + 1
+if n >= (limit or 70) then break end
+end
+end
+end
+local function restoreMapParts()
+for p, r in pairs(MapSaved) do
+if p and p.Parent then
+pcall(function()
+p.AssemblyLinearVelocity = Vector3.zero
+p.AssemblyAngularVelocity = Vector3.zero
+p.Anchored = r.anch
+p.CFrame = r.cf
+p.Transparency = r.tr
+p.CanCollide = r.cc
+end)
+end
+end
+MapSaved = {}
+end
+onCleanup(restoreMapParts)
+local Ev = { meteor = 0, quake = 0, hole = 0, storm = 0, disco = 0, snow = 0, fog = 0, night = 0, sunset = 0, fire = 0, lowg = 0, matrix = 0, glitch = 0, pulse = 0, darkness = 0 }
+local snowP, fireT, oldG = nil, 0, nil
+local Meteors = {}
+local meteorTimer, stormTimer, holeTimer, quakeTimer = 0, 0, 0, 0
+local hole, discoBall = nil, nil
+local function explosion(pos, r)
+local s = new("Part", {
+Shape = PT.Ball, Size = V3(2, 2, 2), Color = RGB(255, 140, 40), Material = MAT.Neon,
+Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos, Transparency = 0.1,
+}, FXF)
+TweenService:Create(s, TweenInfo.new(0.6), { Size = V3(r * 2, r * 2, r * 2), Transparency = 1 }):Play()
+Debris:AddItem(s, 0.8)
+local em = new("ParticleEmitter", {
+Color = ColorSequence.new(RGB(80, 70, 65)), Rate = 0, Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(20, 45),
+SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 12) }),
+Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) }),
+}, s)
+em:Emit(40)
+end
+local function spawnMeteor(center)
+local size = rnd(6, 12)
+local pos = center + V3(rnd(-110, 110), 260, rnd(-110, 110))
+local part = new("Part", {
+Shape = PT.Ball, Size = V3(size, size, size), Color = RGB(255, 110, 20), Material = MAT.Neon,
+Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+}, FXF)
+new("Fire", { Size = 24, Heat = 25 }, part)
+new("PointLight", { Color = RGB(255, 140, 40), Range = 40, Brightness = 4 }, part)
+table.insert(Meteors, { part = part, vel = V3(rnd(-30, 30), -150, rnd(-30, 30)), age = 0 })
+end
+local function stopHole()
+if hole then pcall(function() hole.model:Destroy() end) hole = nil end
+end
+local function startHole()
+stopHole()
+local root = getRoot()
+if not root then return end
+local look = getCam().CFrame.LookVector
+local flat = V3(look.X, 0, look.Z)
+if flat.Magnitude < 0.01 then flat = V3(0, 0, -1) end
+local pos = root.Position + flat.Unit * 55 + V3(0, 22, 0)
+local m = new("Model", { Name = "Lyra_Hole" }, FXF)
+local core = new("Part", {
+Shape = PT.Ball, Size = V3(10, 10, 10), Color = Color3.new(0, 0, 0), Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+}, m)
+local ring = new("Part", {
+Shape = PT.Cylinder, Size = V3(0.6, 22, 22), Color = RGB(170, 90, 255), Material = MAT.Neon,
+Transparency = 0.35, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = pos,
+}, m)
+new("PointLight", { Color = RGB(170, 90, 255), Range = 50, Brightness = 3 }, core)
+new("ParticleEmitter", {
+Color = ColorSequence.new(RGB(190, 120, 255)), Rate = 80, Lifetime = NumberRange.new(0.8, 1.4), Speed = NumberRange.new(-20, -10),
+SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new(0.8), Transparency = NumberSequence.new(0, 1), LightEmission = 1,
+}, core)
+hole = { model = m, core = core, ring = ring, pos = pos }
+end
+local function bolt(pos)
+local gy = groundAt(pos) or pos.Y
+local b = new("Part", {
+Size = V3(1, 260, 1), Color = WHITE, Material = MAT.Neon, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+CFrame = CF(pos.X, gy + 130, pos.Z),
+}, FXF)
+TweenService:Create(b, TweenInfo.new(0.35), { Transparency = 1, Size = V3(0.1, 260, 0.1) }):Play()
+Debris:AddItem(b, 0.5)
+pcall(function()
+Lighting.ExposureCompensation = 1.6
+TweenService:Create(Lighting, TweenInfo.new(0.4), { ExposureCompensation = -0.4 }):Play()
+end)
+blast(V3(pos.X, gy, pos.Z), 12, 45, 25)
+end
+local function stopMatrix()
+if LY.mx then pcall(function() LY.mx.gui:Destroy() end) LY.mx = nil end
+end
+local function ccGet()
+if not LY.cc or not LY.cc.Parent then LY.cc = new("ColorCorrectionEffect", { Name = "Lyra_CC" }, Lighting) end
+return LY.cc
+end
+local function ccClear()
+if LY.cc then pcall(function() LY.cc:Destroy() end) LY.cc = nil end
+end
+local function startMatrix()
+stopMatrix()
+local gui = new("ScreenGui", { Name = "Lyra_Matrix", ResetOnSpawn = false, DisplayOrder = 900, IgnoreGuiInset = true }, guiParent())
+local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ClipsDescendants = true }, gui)
+TweenService:Create(bg, TweenInfo.new(0.8), { BackgroundTransparency = 0.04 }):Play()
+local cam = workspace.CurrentCamera
+local h = cam and cam.ViewportSize.Y or 720
+local rows = {}
+for i = 1, math.ceil(h / 26) do
+local l = new("TextLabel", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, (i - 1) * 26), Size = UDim2.fromOffset(6000, 24), Text = string.rep(LY.BIN .. "  ", 8), TextXAlignment = Enum.TextXAlignment.Left, Font = Enum.Font.Code, TextSize = 20, TextColor3 = RGB(0, 255, 70), TextTransparency = 0.1 + math.random() * 0.4, TextWrapped = false, ZIndex = 2 }, bg)
+table.insert(rows, { l = l, sp = rnd(40, 180) * (math.random() < 0.5 and -1 or 1), x = 0 })
+end
+local close = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = RGB(12, 30, 14), Text = "X", Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = RGB(0, 255, 70), ZIndex = 10 }, bg)
+corner(close, 10)
+connect(close.MouseButton1Click, function() Ev.matrix = 0 stopMatrix() end)
+LY.mx = { gui = gui, rows = rows }
+end
+Updaters.screenfx = function(dt)
+local now = os.clock()
+if LY.mx then
+if now >= Ev.matrix then
+stopMatrix()
+else
+for _, r in ipairs(LY.mx.rows) do
+local w = r.l.TextBounds.X / 8
+if w > 1 then
+r.x = (r.x + r.sp * dt) % w
+r.l.Position = UDim2.new(0, -r.x, 0, r.l.Position.Y.Offset)
+end
+end
+end
+end
+local cam = workspace.CurrentCamera
+local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+local active = false
+if now < Ev.glitch then
+active = true
+local c = ccGet()
+c.TintColor = RGB(210, 150, 255) c.Saturation = -0.35 c.Contrast = 0.25
+if hum then hum.CameraOffset = V3(rnd(-0.5, 0.5), rnd(-0.4, 0.4), 0) end
+end
+if now < Ev.pulse then
+active = true
+local c = ccGet()
+c.TintColor = RGB(200, 150, 255) c.Saturation = 0.3 c.Brightness = 0.05 * math.sin(now * 3)
+if cam then
+LY.fov = LY.fov or cam.FieldOfView
+cam.FieldOfView = LY.fov + math.sin(now * 3) * 8
+end
+end
+if now < Ev.darkness then
+active = true
+ccGet().Brightness = -0.85 * (0.5 + 0.5 * math.sin(now * 0.8 - 1.57))
+end
+if not active and (LY.cc or LY.fov) then
+ccClear()
+if cam and LY.fov then cam.FieldOfView = LY.fov end
+LY.fov = nil
+if hum then hum.CameraOffset = Vector3.zero end
+end
+end
+LY.dur = {}
+LY.EvN = { meteor = "Meteor", quake = "Earthquake", hole = "Black hole", storm = "Storm", disco = "Disco", snow = "Snow", fog = "Fog", night = "Night", sunset = "Sunset", fire = "Fireworks", lowg = "Low gravity", matrix = "Matrix", glitch = "Glitch", pulse = "Pulse", darkness = "Darkness" }
+Updaters.evhud = function(dt)
+local now = os.clock()
+local act, any = {}, false
+for k in pairs(LY.EvN) do
+local t = Ev[k]
+if t and t > now then act[k] = t any = true end
+end
+if not any then
+if LY.hud then pcall(function() LY.hud.gui:Destroy() end) LY.hud = nil end
+return
+end
+if not LY.hud then
+local gui = new("ScreenGui", { Name = "Lyra_EvHud", ResetOnSpawn = false, DisplayOrder = 950, IgnoreGuiInset = true }, guiParent())
+local list = new("Frame", { AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -12, 1, -150), Size = UDim2.fromOffset(170, 10), BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.Y }, gui)
+new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }, list)
+LY.hud = { gui = gui, list = list, rows = {} }
+end
+local h = LY.hud
+for k, t in pairs(act) do
+local r = h.rows[k]
+if not r then
+local f = new("Frame", { Size = UDim2.fromOffset(170, 48), BackgroundColor3 = Color3.fromRGB(16, 6, 34), BackgroundTransparency = 0.15, BorderSizePixel = 0 }, h.list)
+corner(f, 10)
+new("UIStroke", { Color = LY.PUR, Thickness = 1.5, Transparency = 0.2 }, f)
+local nl = new("TextLabel", { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 3), BackgroundTransparency = 1, Text = LY.EvN[k], Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = LY.PURG }, f)
+local tl = new("TextLabel", { Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 19), BackgroundTransparency = 1, Text = "", Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = Color3.new(1, 1, 1) }, f)
+local bar = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -3), Size = UDim2.new(1, -16, 0, 3), BackgroundColor3 = LY.PUR, BorderSizePixel = 0 }, f)
+corner(bar, 3)
+r = { f = f, tl = tl, bar = bar }
+h.rows[k] = r
+end
+local left = t - now
+r.tl.Text = string.format("%.1fs", left)
+r.bar.Size = UDim2.new(math.clamp(left / (LY.dur[k] or left), 0, 1) * 1, -16 * math.clamp(left / (LY.dur[k] or left), 0, 1), 0, 3)
+end
+for k, r in pairs(h.rows) do
+if not act[k] then pcall(function() r.f:Destroy() end) h.rows[k] = nil end
+end
+end
+local function startEvent(name, secs)
+secs = math.max(secs * 3, 45)
+Ev[name] = os.clock() + secs
+LY.dur[name] = secs
+if name == "matrix" then startMatrix() end
+if name == "storm" or name == "disco" then saveLight() end
+if name == "storm" then
+pcall(function()
+TweenService:Create(Lighting, TweenInfo.new(1.5), {
+Ambient = RGB(25, 28, 40), OutdoorAmbient = RGB(35, 40, 55), Brightness = 0.6, ExposureCompensation = -0.4,
+FogEnd = 400, FogColor = RGB(30, 34, 46),
+}):Play()
+end)
+end
+if name == "disco" then
+local root = getRoot()
+if root then
+if discoBall then discoBall:Destroy() end
+discoBall = new("Part", {
+Shape = PT.Ball, Size = V3(5, 5, 5), Material = MAT.Neon, Color = WHITE, Anchored = true,
+CanCollide = false, CanQuery = false, CanTouch = false, Position = root.Position + V3(0, 28, 0),
+}, FXF)
+new("PointLight", { Range = 60, Brightness = 4 }, discoBall)
+end
+end
+if name == "snow" then
+local root = getRoot()
+if root then
+if snowP then snowP:Destroy() end
+snowP = new("Part", { Size = V3(80, 1, 80), Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Position = root.Position + V3(0, 40, 0) }, FXF)
+new("ParticleEmitter", { Rate = 160, Lifetime = NumberRange.new(5, 7), Speed = NumberRange.new(8, 14), EmissionDirection = Enum.NormalId.Bottom, SpreadAngle = Vector2.new(20, 20), Size = NumberSequence.new(0.5), Color = ColorSequence.new(WHITE) }, snowP)
+end
+end
+if name == "fog" or name == "night" or name == "sunset" then
+saveLight()
+pcall(function()
+local p = { fog = { FogEnd = 90, FogColor = RGB(190, 195, 205) }, night = { Ambient = RGB(10, 12, 30), OutdoorAmbient = RGB(15, 18, 40), Brightness = 0, ClockTime = 0 }, sunset = { ClockTime = 18.3, Ambient = RGB(120, 70, 60), OutdoorAmbient = RGB(160, 90, 70), ColorShift_Top = RGB(255, 140, 70) } }
+TweenService:Create(Lighting, TweenInfo.new(2), p[name]):Play()
+end)
+end
+if name == "lowg" then oldG = oldG or workspace.Gravity workspace.Gravity = 40 end
+if name == "hole" then startHole() end
+end
+Updaters.events = function(dt)
+local now = os.clock()
+local root = getRoot()
+local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+if now < Ev.meteor and root then
+meteorTimer = meteorTimer - dt
+if meteorTimer <= 0 then meteorTimer = rnd(0.25, 0.55) spawnMeteor(root.Position) end
+end
+if #Meteors > 0 then
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = exclusions()
+for i = #Meteors, 1, -1 do
+local m = Meteors[i]
+m.age = m.age + dt
+local step = m.vel * dt
+local r = workspace:Raycast(m.part.Position, step * 1.4, params)
+if r then
+explosion(r.Position, 26)
+blast(r.Position, 24, 95)
+m.part:Destroy()
+table.remove(Meteors, i)
+elseif m.age > 9 or m.part.Position.Y < -400 then
+m.part:Destroy()
+table.remove(Meteors, i)
+else
+m.part.Position = m.part.Position + step
+end
+end
+end
+if now < Ev.quake then
+if hum then hum.CameraOffset = V3(rnd(-0.5, 0.5), rnd(-0.4, 0.4), 0) end
+quakeTimer = quakeTimer - dt
+if quakeTimer <= 0 and root and not LY.SafeMap then
+quakeTimer = 0.35
+local n = 0
+for _, p in ipairs(workspace:GetPartBoundsInRadius(root.Position, 70, overlapParams())) do
+if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 30 then
+saveMapPart(p)
+p.Anchored = false
+p.AssemblyLinearVelocity = V3(rnd(-6, 6), rnd(12, 24), rnd(-6, 6))
+n = n + 1
+if n >= 14 then break end
+end
+end
+end
+elseif Ev.quake ~= 0 then
+Ev.quake = 0
+if hum then hum.CameraOffset = Vector3.zero end
+end
+if hole then
+if now < Ev.hole then
+hole.ring.CFrame = CF(hole.pos) * CA(now * 2, 0, math.pi / 2)
+holeTimer = holeTimer - dt
+if holeTimer <= 0 and not LY.SafeMap then
+holeTimer = 0.1
+local n = 0
+for _, p in ipairs(workspace:GetPartBoundsInRadius(hole.pos, 75, overlapParams())) do
+if p:IsA("BasePart") and not p:IsA("Terrain") and p.Size.Magnitude < 100 then
+local d = hole.pos - p.Position
+saveMapPart(p)
+if d.Magnitude < 6 then
+p.Anchored = true
+p.Transparency = 1
+p.CanCollide = false
+else
+p.Anchored = false
+p.AssemblyLinearVelocity = d.Unit * 70
+end
+n = n + 1
+if n >= 60 then break end
+end
+end
+end
+else
+stopHole()
+end
+end
+if now < Ev.storm and root then
+stormTimer = stormTimer - dt
+if stormTimer <= 0 then
+stormTimer = rnd(0.6, 1.8)
+bolt(root.Position + V3(rnd(-110, 110), 0, rnd(-110, 110)))
+end
+elseif Ev.storm ~= 0 then
+Ev.storm = 0
+if now >= Ev.disco and not Hal.on then restoreLight() end
+end
+if now < Ev.disco then
+local h = (now * 0.4) % 1
+local col = Color3.fromHSV(h, 0.85, 1)
+pcall(function()
+Lighting.Ambient = Color3.fromHSV(h, 0.6, 0.7)
+Lighting.OutdoorAmbient = Color3.fromHSV((h + 0.3) % 1, 0.6, 0.7)
+Lighting.ColorShift_Top = col
+end)
+if discoBall and discoBall.Parent then
+discoBall.Color = col
+local l = discoBall:FindFirstChildOfClass("PointLight")
+if l then l.Color = col end
+if root then discoBall.Position = root.Position + V3(0, 28, 0) end
+end
+elseif Ev.disco ~= 0 then
+Ev.disco = 0
+if discoBall then discoBall:Destroy() discoBall = nil end
+if now >= Ev.storm and not Hal.on then restoreLight() end
+end
+if now < Ev.snow and root then
+if snowP and snowP.Parent then snowP.Position = root.Position + V3(0, 40, 0) end
+elseif Ev.snow ~= 0 then
+Ev.snow = 0
+if snowP then snowP:Destroy() snowP = nil end
+end
+if now < Ev.fire and root then
+fireT = fireT - dt
+if fireT <= 0 then
+fireT = rnd(0.4, 0.9)
+local p = root.Position + V3(rnd(-40, 40), rnd(30, 55), rnd(-40, 40))
+explosion(p, rnd(10, 18))
+pcall(function() local c = Color3.fromHSV(math.random(), 0.8, 1) for _, o in ipairs(FXF:GetChildren()) do if o:IsA("Part") and o.Shape == PT.Ball and o.Material == MAT.Neon and (o.Position - p).Magnitude < 1 then o.Color = c end end end)
+end
+elseif Ev.fire ~= 0 then
+Ev.fire = 0
+end
+for _, k in ipairs({ "fog", "night", "sunset" }) do
+if Ev[k] ~= 0 and now >= Ev[k] then
+Ev[k] = 0
+if now >= Ev.storm and now >= Ev.disco and not Hal.on and Ev.fog == 0 and Ev.night == 0 and Ev.sunset == 0 then restoreLight() end
+end
+end
+if Ev.lowg ~= 0 and now >= Ev.lowg then
+Ev.lowg = 0
+workspace.Gravity = oldG or 196.2
+oldG = nil
+end
+end
+onCleanup(function()
+if oldG then workspace.Gravity = oldG end
+if snowP then snowP:Destroy() end
+stopHole()
+local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+if hum then hum.CameraOffset = Vector3.zero end
+for i = #Meteors, 1, -1 do pcall(function() Meteors[i].part:Destroy() end) end
+Meteors = {}
+end)
+local function restoreEverything()
+for _, k in ipairs({ "meteor", "quake", "hole", "storm", "disco", "snow", "fog", "night", "sunset", "fire", "lowg", "matrix", "glitch", "pulse", "darkness" }) do Ev[k] = 0 end
+stopMatrix()
+ccClear()
+for i = #Meteors, 1, -1 do pcall(function() Meteors[i].part:Destroy() end) table.remove(Meteors, i) end
+stopHole()
+restoreMapParts()
+restoreDeleted()
+restoreBurn()
+if not Hal.on then restoreLight() end
+end
+connect(RunService.Heartbeat, function(dt)
+for _, fn in pairs(Updaters) do
+local ok, err = pcall(fn, dt)
+if not ok and not genv.LyraWarned then genv.LyraWarned = true warn("[Lyra] " .. tostring(err)) end
+end
+end)
+local function eachTarget(ts, fn)
+local okAny = false
+for _, p in ipairs(ts) do
+local ok, res = pcall(fn, p)
+if ok and res ~= false then okAny = true end
+end
+if not okAny then notify(T("fail")) end
+end
+local NetFx, netSend
+local Cmds = {
+{ names = { "/kill" }, targeted = true, run = function(ts) eachTarget(ts, function(p) return kill(p) end) end },
+{ names = { "/kick" }, targeted = true, run = function(ts) eachTarget(ts, kickHide) end },
+{ names = { "/unkick" }, run = function() for plr in pairs(Kicked) do unkick(plr) end end },
+{ names = { "/jail" }, targeted = true, run = function(ts) eachTarget(ts, jail) end },
+{ names = { "/unjail" }, run = function() unjailAll() end },
+{ names = { "/backroom" }, targeted = true, run = function(ts) eachTarget(ts, toBackroom) end },
+{ names = { "/unbackroom" }, run = function() leaveBackroom() notify(T("bk_out")) end },
+{ names = { "/explode", "/boom" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("boom", p.Name) return NetFx.boom(p) end) end },
+{ names = { "/freeze" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("freeze", p.Name) return NetFx.freeze(p) end) end },
+{ names = { "/ignite", "/burn", "/fire" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("burn", p.Name) return NetFx.burn(p) end) end },
+{ names = { "/bolt", "/lightning" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("bolt", p.Name) return NetFx.bolt(p) end) end },
+{ names = { "/flip" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("flip", p.Name) return NetFx.flip(p) end) end },
+{ names = { "/shake" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("shake", p.Name) return NetFx.shake(p) end) end },
+{ names = { "/orbit" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("orbit", p.Name) return NetFx.orbit(p) end) end },
+{ names = { "/sink" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("sink", p.Name) return NetFx.sink(p) end) end },
+{ names = { "/matrix event", "/matrix" }, run = function() startEvent("matrix", 14) end },
+{ names = { "/glitch event", "/glitch" }, run = function() startEvent("glitch", 12) end },
+{ names = { "/pulse event", "/pulse" }, run = function() startEvent("pulse", 14) end },
+{ names = { "/darkness event", "/darkness" }, run = function() startEvent("darkness", 14) end },
+{ names = { "/bring" }, targeted = true, run = function(ts) eachTarget(ts, function(p) if p == lp then return false end return NetFx.bring(p) end) end },
+{ names = { "/unbring" }, targeted = true, run = function(ts) eachTarget(ts, function(p) local a = Active[p] if a and LY.PK[a.kind] then release(p) return true end return false end) end },
+{ names = { "/goto", "/tp" }, targeted = true, run = function(ts) eachTarget(ts, function(p) local r, m = getRoot(p), getRoot() if not r or not m or p == lp then return false end m.CFrame = r.CFrame * CF(0, 0, 4) end) end },
+{ names = { "/launch" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("launch", p.Name) return NetFx.launch(p) end) end },
+{ names = { "/spinp", "/spin" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("spinp", p.Name) return NetFx.spinp(p) end) end },
+{ names = { "/float" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("float", p.Name) return NetFx.float(p) end) end },
+{ names = { "/loop kill", "/loopkill" }, run = function() setLoopKill(true) end },
+{ names = { "/unloop kill", "/unloop", "/stop loop" }, run = function() setLoopKill(false) end },
+{ names = { "/meteor event", "/meteor" }, run = function() startEvent("meteor", 16) end },
+{ names = { "/earthquake event", "/earthquake" }, run = function() startEvent("quake", 12) end },
+{ names = { "/blackhole event", "/blackhole" }, run = function() startEvent("hole", 14) end },
+{ names = { "/storm event", "/storm" }, run = function() startEvent("storm", 22) end },
+{ names = { "/disco event", "/disco" }, run = function() startEvent("disco", 22) end },
+{ names = { "/snow event", "/snow" }, run = function() startEvent("snow", 25) end },
+{ names = { "/fog event", "/fog" }, run = function() startEvent("fog", 25) end },
+{ names = { "/night event", "/night" }, run = function() startEvent("night", 30) end },
+{ names = { "/sunset event", "/sunset" }, run = function() startEvent("sunset", 30) end },
+{ names = { "/fireworks event", "/fireworks" }, run = function() startEvent("fire", 20) end },
+{ names = { "/lowgravity event", "/lowgravity" }, run = function() startEvent("lowg", 20) end },
+{
+names = { "/delete all parts", "/delete map", "/deleteall" },
+run = function()
+local r = getRoot()
+MapDel.mySaved = r and r.CFrame or nil
+setFallHeight()
+startMapDelete(18)
+task.delay(2, function() if alive then startFalling() end end)
+end,
+},
+{ names = { "/burn map", "/burn" }, run = function() burnMap() end },
+{
+names = { "/restore map", "/restore" },
+run = function()
+restoreEverything()
+if not Hal.on and not Hal.busy then
+stopFalling()
+restoreFallHeight()
+local r = getRoot()
+if r and MapDel.mySaved then
+r.AssemblyLinearVelocity = Vector3.zero
+r.CFrame = MapDel.mySaved
+end
+MapDel.mySaved = nil
+end
+end,
+},
+}
+local CmdSorted = {}
+for _, c in ipairs(Cmds) do table.insert(CmdSorted, c) end
+local function longest(c)
+local m = 0
+for _, n in ipairs(c.names) do if #n > m then m = #n end end
+return m
+end
+table.sort(CmdSorted, function(a, b) return longest(a) > longest(b) end)
+local function findCmd(name)
+for _, c in ipairs(Cmds) do
+for _, n in ipairs(c.names) do
+if n == name then return c end
+end
+end
+return nil
+end
+local Sent = {}
+local function sendChat(msg)
+Sent[msg:lower()] = os.clock()
+local ok = pcall(function()
+local chs = TextChatService:FindFirstChild("TextChannels")
+local ch = chs and chs:FindFirstChild("RBXGeneral")
+if not ch then error("legacy") end
+ch:SendAsync(msg)
+end)
+if not ok then
+pcall(function()
+game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(msg, "All")
+end)
+end
+end
+local NetPW = "Lyra#9x!Qv7$Lm2&Zt4^Wp8@Hc5*Rd3_Fk6~Jn1"
+local NetChatKey = "LyChat%Gt5!Xp2#Vm9^Bk4&Ze7*Nw1"
+local Net = { peers = {}, greeted = {}, seen = {}, pend = {}, accept = true }
+local function netSig(n, name) local h = 5381 for i = 1, #(NetPW .. n .. name) do h = (h * 33 + (NetPW .. n .. name):byte(i)) % 4294967296 end return tostring(h) end
+local function makeConst(parent, k, pos)
+local pts = { { -30, -170, 7 }, { 40, -60, 4 }, { 110, 20, 4.5 }, { 40, 130, 4 }, { -60, 60, 3.5 }, { -110, 150, 3 } }
+local links = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 5, 2 }, { 5, 6 } }
+local f = new("Frame", { Name = "LyraConst", BackgroundTransparency = 1, Size = UDim2.fromOffset(240 * k, 340 * k), Position = pos, ZIndex = 80 }, parent)
+local function PP(i) return Vector2.new((pts[i][1] + 130) * k, (pts[i][2] + 190) * k) end
+local ti = Enum.EasingStyle.Sine
+for _, l in ipairs(links) do
+local a, b = PP(l[1]), PP(l[2])
+local d = b - a
+local ln = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((a.X + b.X) / 2, (a.Y + b.Y) / 2), Size = UDim2.fromOffset(d.Magnitude, math.max(1.5, k * 8)), Rotation = math.deg(math.atan2(d.Y, d.X)), BackgroundColor3 = LY.PUR, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 80 }, f)
+TweenService:Create(ln, TweenInfo.new(1.4 + math.random(), ti, Enum.EasingDirection.InOut, -1, true), { BackgroundTransparency = 0.75 }):Play()
+end
+for i, p in ipairs(pts) do
+local c = PP(i)
+local r = math.max(2.5, p[3] * k * 2.4)
+local st = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(c.X, c.Y), Size = UDim2.fromOffset(r * 2, r * 2), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 81 }, f)
+corner(st, 100)
+new("UIStroke", { Color = LY.PUR, Thickness = 2, Transparency = 0.3 }, st)
+TweenService:Create(st, TweenInfo.new(0.8 + math.random() * 1.2, ti, Enum.EasingDirection.InOut, -1, true), { BackgroundColor3 = LY.PURG }):Play()
+end
+return f
+end
+local function netTag(p)
+local head = p.Character and p.Character:FindFirstChild("Head")
+if not head or head:FindFirstChild("LyraTag") then return end
+local creator = p.Name == "hauy577"
+local b = new("BillboardGui", { Name = "LyraTag", Size = UDim2.fromOffset(creator and 250 or 150, creator and 64 or 34), StudsOffset = V3(0, 3.6, 0), AlwaysOnTop = true, Adornee = head }, head)
+local pill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = creator and RGB(70, 24, 150) or RGB(18, 6, 34), ZIndex = 2 }, b)
+corner(pill, creator and 18 or 14)
+new("UIGradient", { Color = creator and ColorSequence.new(RGB(140, 70, 245), RGB(52, 16, 120)) or ColorSequence.new(RGB(44, 16, 88), RGB(12, 4, 26)), Rotation = 90 }, pill)
+local st = new("UIStroke", { Color = LY.PUR, Thickness = 2.5 }, pill)
+TweenService:Create(st, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.6 }):Play()
+if creator then
+makeConst(pill, 0.17, UDim2.fromOffset(12, 3))
+new("TextLabel", { Position = UDim2.fromOffset(66, 0), Size = UDim2.new(1, -72, 1, 0), BackgroundTransparency = 1, Text = "Creator lyra Admin", Font = Enum.Font.GothamBlack, TextSize = 19, TextColor3 = WHITE, TextStrokeColor3 = RGB(70, 20, 150), TextStrokeTransparency = 0.3, ZIndex = 61 }, pill)
+else
+new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "User lyra", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = LY.PURG, ZIndex = 61 }, pill)
+end
+end
+local function netPeerCount() local n = 0 for p in pairs(Net.peers) do if p.Parent then n = n + 1 end end return n end
+netSend = function(cmd, arg) if netPeerCount() > 0 then if LY.NB then if LY.NBS[cmd] then return end LY.NBS[cmd] = true arg = "*" end sendChat(NetPW .. " " .. cmd .. " " .. arg) end end
+local rawJail, rawUnjail, rawEvent = jail, unjail, startEvent
+jail = function(plr) if Net.peers[plr] then netSend("jail", plr.Name) end return rawJail(plr) end
+unjail = function(plr) if Net.peers[plr] then netSend("free", plr.Name) end return rawUnjail(plr) end
+startEvent = function(name, secs) netSend("ev", name .. " " .. secs) return rawEvent(name, secs) end
+local function netEnc(t) local o = {} for i = 1, #t do local b = t:byte(i) o[#o + 1] = string.char(97 + b // 16, 97 + b % 16) end return table.concat(o) end
+local function netDec(t)
+if #t % 2 ~= 0 or #t > 200 then return nil end
+local o = {}
+for i = 1, #t, 2 do
+local a, b = t:byte(i) - 97, t:byte(i + 1) - 97
+if a < 0 or a > 15 or b < 0 or b > 15 then return nil end
+o[#o + 1] = string.char(a * 16 + b)
+end
+return table.concat(o)
+end
+local function netBubble(p, text)
+local head = p.Character and p.Character:FindFirstChild("Head")
+if not head then return end
+local old = head:FindFirstChild("LyraBub")
+if old then old:Destroy() end
+text = text:gsub("[%c<>]", "")
+local b = new("BillboardGui", { Name = "LyraBub", Size = UDim2.fromOffset(math.clamp(#text * 8 + 30, 70, 270), 38), StudsOffset = V3(0, 5.8, 0), AlwaysOnTop = true, Adornee = head }, head)
+local l = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = RGB(22, 4, 8), Text = text, Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = WHITE, TextWrapped = true }, b)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, l)
+new("UIStroke", { Color = RGB(140, 60, 255), Thickness = 1.5 }, l)
+Debris:AddItem(b, 6)
+end
+local chatT = 0
+local function netChat(text)
+if text == "" or os.clock() - chatT < 2 then return end
+text = text:sub(1, 80)
+chatT = os.clock()
+netBubble(lp, text)
+if netPeerCount() > 0 then sendChat(NetChatKey .. " " .. netEnc(text)) end
+end
+local function fxPos(plr) local r = getRoot(plr) return r and r.Position end
+NetFx = {}
+NetFx.boom = function(plr)
+local pos = fxPos(plr)
+if not pos then return false end
+explosion(pos, 16)
+task.delay(0.18, function() explosion(pos + V3(rnd(-5, 5), rnd(0, 5), rnd(-5, 5)), 11) end)
+task.delay(0.36, function() explosion(pos + V3(rnd(-5, 5), rnd(0, 5), rnd(-5, 5)), 9) end)
+return kill(plr)
+end
+NetFx.freeze = function(plr)
+local pos = fxPos(plr)
+if not pos then return false end
+local p = new("Part", { Size = V3(5.5, 7.5, 5.5), CFrame = CF(pos), Material = MAT.Glass, Color = RGB(150, 215, 255), Transparency = 0.35, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, FXF)
+Debris:AddItem(p, 7)
+end
+NetFx.burn = function(plr)
+local ch = plr.Character
+if not ch then return false end
+for _, d in ipairs(ch:GetDescendants()) do
+if d:IsA("BasePart") then
+local f = new("Fire", { Size = 5, Heat = 9, Color = RGB(255, 120, 20), SecondaryColor = RGB(255, 40, 0) }, d)
+local sm = new("Smoke", { Size = 3, Opacity = 0.3, Color = RGB(40, 40, 40) }, d)
+Debris:AddItem(f, 8)
+Debris:AddItem(sm, 8)
+end
+end
+end
+NetFx.bolt = function(plr)
+local pos = fxPos(plr)
+if not pos then return false end
+local p = new("Part", { Size = V3(0.7, 70, 0.7), CFrame = CF(pos + V3(0, 35, 0)), Material = MAT.Neon, Color = RGB(200, 220, 255), Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, FXF)
+TweenService:Create(p, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+Debris:AddItem(p, 0.6)
+explosion(pos, 6)
+end
+for _, k in ipairs({ "flip", "shake", "orbit", "sink" }) do
+NetFx[k] = function(plr)
+if plr == lp then return false end
+local a = begin(plr, k)
+if not a then return false end
+a.life = 8
+end
+end
+NetFx.bring = function(plr)
+local a = begin(plr, "bring")
+if not a then return false end
+a.life = 25
+end
+NetFx.launch = function(plr)
+if plr == lp then
+local r = getRoot()
+if not r then return false end
+r.AssemblyLinearVelocity = V3(0, 260, 0)
+return true
+end
+local a = begin(plr, "launch")
+if not a then return false end
+a.vel = V3(0, 150, 0)
+a.life = 6
+end
+NetFx.spinp = function(plr)
+if plr == lp then return false end
+local a = begin(plr, "spinp")
+if not a then return false end
+a.life = 8
+end
+NetFx.float = function(plr)
+if plr == lp then return false end
+local a = begin(plr, "float")
+if not a then return false end
+a.life = 10
+end
+Updaters.bring = function(dt)
+local me = getRoot()
+for plr, a in pairs(Active) do
+local k = a.kind
+if LY.PK[k] then
+a.life = (a.life or 8) - dt
+a.t = a.t + dt
+if a.life <= 0 then
+release(plr)
+elseif k == "bring" then
+if me and not a.placed then
+a.placed = true
+local pos = (me.CFrame * CF(rnd(-6, 6), 0, -4 - rnd(0, 5))).Position
+a.cf = CF(pos, V3(me.Position.X, pos.Y, me.Position.Z))
+a.clone:PivotTo(a.cf)
+end
+elseif k == "launch" then
+a.vel = a.vel + V3(0, -45, 0) * dt
+a.cf = a.cf + a.vel * dt
+a.clone:PivotTo(a.cf * CA(a.t * 6, a.t * 4, 0))
+elseif k == "spinp" then
+a.clone:PivotTo(a.cf * CA(0, a.t * 14, 0))
+elseif k == "flip" then
+a.clone:PivotTo(a.cf * CF(0, 4 + math.sin(a.t * 3) * 0.5, 0) * CA(math.pi, a.t * 2, 0))
+elseif k == "shake" then
+a.clone:PivotTo(a.cf * CF(rnd(-0.8, 0.8), rnd(-0.4, 0.4), rnd(-0.8, 0.8)))
+elseif k == "orbit" then
+if me then
+local ang = a.t * 2.2
+a.clone:PivotTo(CF(me.Position + V3(math.cos(ang) * 9, 1, math.sin(ang) * 9), me.Position))
+end
+elseif k == "sink" then
+a.clone:PivotTo(a.cf * CF(0, -math.abs(math.sin(a.t * 1.2)) * 5, 0))
+else
+a.clone:PivotTo(a.cf * CF(0, 6 + math.sin(a.t * 2) * 1.2, 0) * CA(0, a.t * 1.5, 0))
+end
+end
+end
+end
+local function netOnMsg(p, text)
+if not p or p == lp or type(text) ~= "string" then return end
+local k = p.UserId .. text
+if Net.seen[k] and os.clock() - Net.seen[k] < 1 then return end
+Net.seen[k] = os.clock()
+if Net.peers[p] and text:sub(1, #NetChatKey + 1) == NetChatKey .. " " then
+local m = netDec(text:sub(#NetChatKey + 2))
+if m and #m > 0 and #m <= 80 then netBubble(p, m) end
+return
+end
+if text == NetPW then
+if not Net.peers[p] and not (Net.pend[p] and os.clock() - Net.pend[p].t < 10) then
+local nonce = tostring(math.random(100000, 999999))
+Net.pend[p] = { n = nonce, t = os.clock() }
+sendChat(NetPW .. " ch " .. nonce .. " " .. p.Name)
+end
+return
+end
+local c0, a0, b0 = text:match("^" .. NetPW:gsub("%p", "%%%0") .. " (%a+) (%d+) (%S+)$")
+if c0 == "ch" and b0 == lp.Name then
+sendChat(NetPW .. " rs " .. a0 .. " " .. netSig(a0, lp.Name))
+return
+elseif c0 == "rs" then
+local pd = Net.pend[p]
+if pd and pd.n == a0 and b0 == netSig(a0, p.Name) and not Net.peers[p] then
+Net.peers[p] = true
+Net.pend[p] = nil
+netTag(p)
+notify(p.Name .. " ✓")
+end
+return
+end
+if not Net.peers[p] then return end
+local cmd, rest = text:match("^" .. NetPW:gsub("%p", "%%%0") .. " (%a+) (.+)$")
+if not cmd then return end
+if cmd == "ev" then
+local n, sec = rest:match("^(%a+) (%d+)$")
+if n and Ev[n] ~= nil and (not LY.SF[n] or Net.accept) then rawEvent(n, math.min(tonumber(sec), 40)) end
+else
+local function applyTo(t)
+if t == lp then
+if not Net.accept then return end
+if cmd == "jail" then
+rawJail(lp)
+task.delay(20, function() rawUnjail(lp) end)
+elseif cmd == "free" then rawUnjail(lp)
+elseif NetFx[cmd] then pcall(NetFx[cmd], lp) end
+elseif cmd == "jail" then rawJail(t)
+elseif cmd == "free" then rawUnjail(t)
+elseif NetFx[cmd] then pcall(NetFx[cmd], t) end
+end
+if rest == "*" then
+for _, q in ipairs(Players:GetPlayers()) do
+if q ~= p then applyTo(q) end
+end
+else
+local t = Players:FindFirstChild(rest)
+if t then applyTo(t) end
+end
+end
+end
+local function netHook(p) connect(p.Chatted, function(m) netOnMsg(p, m) end) end
+for _, p in ipairs(Players:GetPlayers()) do if p ~= lp then netHook(p) end end
+connect(Players.PlayerAdded, netHook)
+connect(Players.PlayerRemoving, function(p) Net.peers[p] = nil Net.greeted[p] = nil end)
+connect(TextChatService.MessageReceived, function(m)
+local src = m.TextSource
+local p = src and Players:GetPlayerByUserId(src.UserId)
+netOnMsg(p, m.Text)
+end)
+local BEACON_ID = "rbxassetid://507770818"
+local beaconAnim = new("Animation", { AnimationId = BEACON_ID })
+local beaconChar, beaconSeen = nil, {}
+local function beaconStart()
+local ch = lp.Character
+local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+if not hum or beaconChar == ch then return end
+local host = hum:FindFirstChildOfClass("Animator") or hum
+pcall(function()
+local t = host:LoadAnimation(beaconAnim)
+t.Priority = Enum.AnimationPriority.Core
+t.Looped = true
+t:Play(0, 0.001, 1)
+beaconChar = ch
+end)
+end
+local function beaconScan()
+local found = false
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= lp then
+local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+local hit = false
+if hum then
+pcall(function()
+for _, tr in ipairs(hum:GetPlayingAnimationTracks()) do
+if tr.Animation and tr.Animation.AnimationId == BEACON_ID then hit = true end
+end
+end)
+end
+beaconSeen[p] = hit and ((beaconSeen[p] or 0) + 1) or 0
+if beaconSeen[p] >= 2 then
+found = true
+if beaconSeen[p] == 2 then LY.needPW = true end
+netTag(p)
+end
+end
+end
+if found then netTag(lp) end
+end
+onCleanup(function() pcall(function() if beaconChar then for _, t in ipairs(beaconChar:FindFirstChildOfClass("Humanoid"):GetPlayingAnimationTracks()) do if t.Animation == beaconAnim then t:Stop() end end end end) end)
+task.spawn(function()
+while alive do
+netTag(lp)
+beaconStart()
+beaconScan()
+if LY.needPW and os.clock() - LY.lastPW > 15 then LY.needPW = false LY.lastPW = os.clock() sendChat(NetPW) end
+for p in pairs(Net.peers) do if p.Parent then netTag(p) end end
+task.wait(1)
+end
+end)
+onCleanup(function() for _, p in ipairs(Players:GetPlayers()) do local h = p.Character and p.Character:FindFirstChild("Head") local t = h and h:FindFirstChild("LyraTag") if t then t:Destroy() end end end)
+local function runCmd(cmd, arg, pre)
+local ts
+if cmd.targeted then
+ts = pre
+if not ts then ts = (arg ~= "" and resolveArg(arg)) or resolveTargets() end
+if #ts == 0 then notify(T("nobody")) return end
+end
+local ok, err = pcall(cmd.run, ts)
+if not ok then warn("[Lyra] " .. tostring(err)) end
+end
+local function pressCmd(name)
+local cmd = findCmd(name)
+if not cmd then return end
+local ts, label
+if cmd.targeted then
+ts = resolveTargets()
+if #ts == 0 then notify(T("nobody")) return end
+if #ts > 1 then label = "all" elseif ts[1] == lp then label = "me" else label = ts[1].Name end
+end
+sendChat(name .. (label and (" " .. label) or ""))
+runCmd(cmd, "", ts)
+end
+local lastH = { text = "", t = 0 }
+local function handleChat(msg)
+if type(msg) ~= "string" then return end
+local low = msg:lower():match("^%s*(.-)%s*$") or ""
+if low:sub(1, 1) ~= "/" then return end
+local st = Sent[low]
+if st and os.clock() - st < 3 then return end
+if lastH.text == low and os.clock() - lastH.t < 1 then return end
+lastH.text, lastH.t = low, os.clock()
+for _, cmd in ipairs(CmdSorted) do
+for _, nm in ipairs(cmd.names) do
+if low == nm or low:sub(1, #nm + 1) == nm .. " " then
+local arg = (low:sub(#nm + 2)):match("^%s*(.-)%s*$") or ""
+runCmd(cmd, arg, nil)
+return
+end
+end
+end
+end
+connect(lp.Chatted, handleChat)
+pcall(function()
+connect(TextChatService.MessageReceived, function(m)
+if m.TextSource and m.TextSource.UserId == lp.UserId then handleChat(m.Text) end
+end)
+end)
+pcall(function()
+connect(TextChatService.SendingMessage, function(m) handleChat(m.Text) end)
+end)
+local function loadWindUI()
+local urls = {
+"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+}
+for _, u in ipairs(urls) do
+local okGet, body = pcall(function() return game:HttpGet(u) end)
+if okGet and type(body) == "string" and #body > 100 then
+local ok, lib = pcall(function() return loadstring(body)() end)
+if ok and type(lib) == "table" then return lib end
+LY.loadErr = "code"
+else
+LY.loadErr = "net"
+LY.loadMsg = tostring(body)
+end
+end
+return nil
+end
+local function playerValues()
+local v = { T("me"), T("random"), T("all") }
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= lp then table.insert(v, p.Name) end
+end
+return v
+end
+local buildWindow
+buildWindow = function()
+local bt = {}
+for k, v in pairs({ Accent = "#4a1d9c", Dialog = "#0b0414", Outline = "#9b5cff", Text = "#FFFFFF", Placeholder = "#9a86b8", Background = "#07030f", Button = "#1d0a3a", Icon = "#c08bff" }) do bt[k] = Color3.fromHex(v) end
+bt.Name = "Lyra"
+pcall(function() WindUI:AddTheme(bt) end)
+local function mkW(th)
+return WindUI:CreateWindow({
+Title = "Lyra hub | ADMIN v6", Icon = "shield", Author = "hauy577", Folder = "LyraAdmin",
+Size = UDim2.fromOffset(580, 440), Theme = th, Resizable = false,
+})
+end
+local okW, w = pcall(mkW, "Lyra")
+if not okW or not w then w = mkW("Dark") end
+Window = w
+LY.tabs = {}
+pcall(function()
+local base = Window.Tab
+Window.Tab = function(self, d)
+local t = base(self, d)
+table.insert(LY.tabs, { title = d and d.Title, obj = t })
+return t
+end
+end)
+pcall(function() WindUI:SetTheme("Lyra") end)
+pcall(function() Window:SetToggleKey(Enum.KeyCode.RightShift) end)
+pcall(function()
+Window:EditOpenButton({
+Title = "Lyra hub | ADMIN v6",
+Icon = "shield",
+CornerRadius = UDim.new(0, 14),
+StrokeThickness = 3,
+Color = ColorSequence.new(Color3.fromRGB(110, 40, 220), Color3.fromRGB(200, 120, 255)),
+OnlyMobile = false,
+Enabled = true,
+Draggable = true,
+})
+end)
+task.spawn(function()
+task.wait(1.2)
+local root = guiParent()
+local btn
+for _, d in ipairs(root:GetDescendants()) do
+if d:IsA("TextLabel") and d.Text == "Lyra hub | ADMIN v6" then
+pcall(function() d.TextColor3 = RGB(190, 120, 255) end)
+local a = d.Parent
+for _ = 1, 6 do
+if not a or a == root then break end
+if a:IsA("GuiObject") and a.AbsoluteSize.X > 40 and a.AbsoluteSize.X < 280 and a.AbsoluteSize.Y < 90 then btn = a end
+a = a.Parent
+end
+end
+end
+if not btn then return end
+task.spawn(function()
+task.wait(0.3)
+local win
+for _, d in ipairs(guiParent():GetDescendants()) do
+if d:IsA("TextLabel") and d.Text == "Lyra hub | ADMIN v6" then
+local a = d.Parent
+for _ = 1, 10 do
+if not a or not a:IsA("GuiObject") then break end
+if a.AbsoluteSize.X >= 400 and a.AbsoluteSize.Y >= 300 then win = a break end
+a = a.Parent
+end
+end
+if win then break end
+end
+if not win or win:FindFirstChildWhichIsA("UIListLayout") then return end
+local us = win:FindFirstChildOfClass("UIScale") or new("UIScale", { Scale = 1 }, win)
+local function pop()
+if LY.flipBusy then return end
+LY.flipBusy = true
+pcall(function() if LY.selTab then LY.selTab() else Window:SelectTab(1) end end)
+local o, oa, op = win.Size, win.AnchorPoint, win.Position
+local ok = pcall(function()
+local w = win.AbsoluteSize.X
+win.AnchorPoint = Vector2.new(0.5, oa.Y)
+win.Position = UDim2.new(op.X.Scale, op.X.Offset + (0.5 - oa.X) * w, op.Y.Scale, op.Y.Offset)
+win.Size = UDim2.new(0, 6, o.Y.Scale, o.Y.Offset)
+us.Scale = 0.92
+TweenService:Create(win, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = o }):Play()
+TweenService:Create(us, TweenInfo.new(0.55, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+end)
+task.delay(ok and 0.6 or 0, function()
+win.Size, win.AnchorPoint, win.Position = o, oa, op
+us.Scale = 1
+win.Rotation = 0
+pcall(function() if LY.selTab then LY.selTab() else Window:SelectTab(1) end end)
+LY.flipBusy = false
+end)
+end
+pop()
+if not win:FindFirstChild("LyraConstWin") then
+pcall(function() win.ClipsDescendants = false end)
+makeConst(win, 0.25, UDim2.new(0.04, 0, 0, -86))
+end
+connect(win:GetPropertyChangedSignal("Visible"), function() if win.Visible then pop() end end)
+end)
+local host = btn
+if btn:FindFirstChildWhichIsA("UIListLayout") or btn:FindFirstChildWhichIsA("UIGridLayout") then host = btn.Parent end
+pcall(function() btn.ClipsDescendants = false host.ClipsDescendants = false end)
+local stk = btn:FindFirstChildWhichIsA("UIStroke") or new("UIStroke", {}, btn)
+stk.Color = RGB(160, 90, 255)
+stk.Thickness = 3
+pcall(function() stk.ApplyStrokeMode = Enum.ApplyStrokeMode.Border end)
+TweenService:Create(stk, TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Transparency = 0.55 }):Play()
+local box = new("Frame", { Name = "LyraSpider", BackgroundTransparency = 1, Position = UDim2.new(0.8, 0, 1, -2), Size = UDim2.fromOffset(40, 80), ZIndex = 60, ClipsDescendants = false }, host)
+onCleanup(function() box:Destroy() end)
+makeConst(box, 0.2, UDim2.fromOffset(0, 4))
+end)
+local ICON_ID = 0
+task.spawn(function()
+task.wait(1.5)
+local id = tonumber((getgenv and getgenv().LyraIconId) or ICON_ID) or 0
+if id <= 0 then return end
+for _, d in ipairs(guiParent():GetDescendants()) do
+if d:IsA("TextLabel") and d.Text == "Lyra hub | ADMIN v6" and not d:FindFirstChild("LyraIcon") then
+local al = d.TextXAlignment
+local x = d.TextBounds.X + 6
+if al == Enum.TextXAlignment.Center then x = (d.AbsoluteSize.X + d.TextBounds.X) / 2 + 6 elseif al == Enum.TextXAlignment.Right then x = d.AbsoluteSize.X + 6 end
+new("ImageLabel", { Name = "LyraIcon", BackgroundTransparency = 1, Image = "rbxassetid://" .. id, Size = UDim2.fromOffset(20, 20), Position = UDim2.new(0, x, 0.5, -10), ScaleType = Enum.ScaleType.Fit, ZIndex = d.ZIndex + 1 }, d)
+end
+end
+end)
+local tW = Window:Tab({ Title = T("welcome"), Icon = "sparkles" })
+tW:Paragraph({ Title = "Heads up", Desc = "Other Lyra users can run effects on you (jail, launch, screen effects and a sudden jumpscare with sound). Tap X on a black screen to close it." })
+tW:Paragraph({ Title = T("w_title"), Desc = T("w_text") .. (T("w_text2") ~= "" and ("\n" .. T("w_text2")) or "") })
+local tA = Window:Tab({ Title = T("admin"), Icon = "shield" })
+Sel.v = T("me")
+local dd
+dd = tA:Dropdown({
+Title = T("target"), Values = playerValues(), Value = T("me"),
+Callback = function(v)
+if type(v) == "table" then v = v.Title or v[1] end
+Sel.v = v
+end,
+})
+local function refreshPlayers() pcall(function() dd:Refresh(playerValues()) end) end
+tA:Button({ Title = "/refresh players", Callback = refreshPlayers })
+connect(Players.PlayerAdded, function() task.wait(1) refreshPlayers() end)
+connect(Players.PlayerRemoving, function() task.wait(0.5) refreshPlayers() end)
+tA:Button({ Title = "/kill", Callback = function() pressCmd("/kill") end })
+tA:Button({ Title = "/jumpscare", Callback = function() pressCmd("/jumpscare") end })
+tA:Button({ Title = "/skin faceless", Callback = function() pressCmd("/skin faceless") end })
+tA:Button({ Title = "/unskin", Callback = function() pressCmd("/unskin") end })
+tA:Button({ Title = "/kick", Callback = function() pressCmd("/kick") end })
+tA:Button({ Title = "/unkick", Callback = function() pressCmd("/unkick") end })
+tA:Toggle({
+Title = "/jail", Value = false,
+Callback = function(v)
+if v then pressCmd("/jail") else pressCmd("/unjail") end
+end,
+})
+tA:Button({ Title = "/backroom", Callback = function() pressCmd("/backroom") end })
+tA:Button({ Title = "/unbackroom", Callback = function() pressCmd("/unbackroom") end })
+tA:Button({ Title = "/kill Plus", Callback = function() pressCmd("/kill plus") end })
+tA:Button({ Title = "/explode", Callback = function() pressCmd("/explode") end })
+tA:Button({ Title = "/freeze", Callback = function() pressCmd("/freeze") end })
+tA:Button({ Title = "/ignite", Callback = function() pressCmd("/ignite") end })
+tA:Button({ Title = "/bolt", Callback = function() pressCmd("/bolt") end })
+tA:Button({ Title = "/fire", Callback = function() pressCmd("/fire") end })
+tA:Button({ Title = "/bring", Callback = function() pressCmd("/bring") end })
+tA:Button({ Title = "/goto", Callback = function() pressCmd("/goto") end })
+tA:Button({ Title = "/launch", Callback = function() pressCmd("/launch") end })
+tA:Button({ Title = "/spinp", Callback = function() pressCmd("/spinp") end })
+tA:Button({ Title = "/float", Callback = function() pressCmd("/float") end })
+tA:Button({ Title = "/flip", Callback = function() pressCmd("/flip") end })
+tA:Button({ Title = "/shake", Callback = function() pressCmd("/shake") end })
+tA:Button({ Title = "/orbit", Callback = function() pressCmd("/orbit") end })
+tA:Button({ Title = "/sink", Callback = function() pressCmd("/sink") end })
+local function groupCmd(name)
+local cmd = findCmd(name)
+if not cmd then return end
+if cmd.targeted then
+local ts = resolveArg("all")
+if #ts == 0 then notify(T("nobody")) return end
+LY.NB, LY.NBS = true, {}
+pcall(runCmd, cmd, "", ts)
+LY.NB = false
+else
+runCmd(cmd, "", nil)
+end
+end
+tA:Paragraph({ Title = "Group", Desc = "Everyone" })
+tA:Button({ Title = "/kill all", Callback = function() groupCmd("/kill") end })
+tA:Button({ Title = "/jail all", Callback = function() groupCmd("/jail") end })
+tA:Button({ Title = "/unjail all", Callback = function() groupCmd("/unjail") end })
+tA:Button({ Title = "/explode all", Callback = function() groupCmd("/explode") end })
+tA:Button({ Title = "/freeze all", Callback = function() groupCmd("/freeze") end })
+tA:Button({ Title = "/ignite all", Callback = function() groupCmd("/ignite") end })
+tA:Button({ Title = "/bolt all", Callback = function() groupCmd("/bolt") end })
+tA:Button({ Title = "/launch all", Callback = function() groupCmd("/launch") end })
+tA:Button({ Title = "/spinp all", Callback = function() groupCmd("/spinp") end })
+tA:Button({ Title = "/float all", Callback = function() groupCmd("/float") end })
+tA:Button({ Title = "/flip all", Callback = function() groupCmd("/flip") end })
+tA:Button({ Title = "/shake all", Callback = function() groupCmd("/shake") end })
+tA:Button({ Title = "/orbit all", Callback = function() groupCmd("/orbit") end })
+tA:Button({ Title = "/sink all", Callback = function() groupCmd("/sink") end })
+tA:Button({ Title = "/bring all", Callback = function() groupCmd("/bring") end })
+tA:Button({ Title = "/jumpscare all", Callback = function() groupCmd("/jumpscare") end })
+tA:Toggle({
+Title = "/loop kill", Value = false,
+Callback = function(v)
+if v then pressCmd("/loop kill") else pressCmd("/unloop kill") end
+end,
+})
+local tAb = Window:Tab({ Title = "Admin abuse", Icon = "flame" })
+tAb:Button({ Title = "/meteor event", Callback = function() LY.SafeMap = true pressCmd("/meteor event") end })
+tAb:Button({ Title = "/earthquake event", Callback = function() LY.SafeMap = true pressCmd("/earthquake event") end })
+tAb:Button({ Title = "/blackhole event", Callback = function() LY.SafeMap = true pressCmd("/blackhole event") end })
+tAb:Button({ Title = "/storm event", Callback = function() LY.SafeMap = true pressCmd("/storm event") end })
+tAb:Button({ Title = "/disco event", Callback = function() LY.SafeMap = true pressCmd("/disco event") end })
+tAb:Button({ Title = "/snow event", Callback = function() LY.SafeMap = true pressCmd("/snow event") end })
+tAb:Button({ Title = "/fog event", Callback = function() LY.SafeMap = true pressCmd("/fog event") end })
+tAb:Button({ Title = "/night event", Callback = function() LY.SafeMap = true pressCmd("/night event") end })
+tAb:Button({ Title = "/sunset event", Callback = function() LY.SafeMap = true pressCmd("/sunset event") end })
+tAb:Button({ Title = "/fireworks event", Callback = function() LY.SafeMap = true pressCmd("/fireworks event") end })
+tAb:Button({ Title = "/lowgravity event", Callback = function() LY.SafeMap = true pressCmd("/lowgravity event") end })
+tAb:Button({ Title = "/matrix event", Callback = function() LY.SafeMap = true pressCmd("/matrix event") end })
+tAb:Button({ Title = "/glitch event", Callback = function() LY.SafeMap = true pressCmd("/glitch event") end })
+tAb:Button({ Title = "/pulse event", Callback = function() LY.SafeMap = true pressCmd("/pulse event") end })
+tAb:Button({ Title = "/darkness event", Callback = function() LY.SafeMap = true pressCmd("/darkness event") end })
+tAb:Button({ Title = "/restore map", Callback = function() LY.SafeMap = true pressCmd("/restore map") end })
+local tT = Window:Tab({ Title = T("troll"), Icon = "skull" })
+tT:Button({ Title = "/delete all parts", Callback = function() pressCmd("/delete all parts") end })
+tT:Button({ Title = "/burn map", Callback = function() pressCmd("/burn map") end })
+tT:Button({ Title = "/restore map", Callback = function() pressCmd("/restore map") end })
+local tCh = Window:Tab({ Title = (State.lang == "ar") and "شات" or "Chat", Icon = "message-circle" })
+tCh:Paragraph({ Title = (State.lang == "ar") and "شات مستخدمي السكربت" or "Script users chat", Desc = (State.lang == "ar") and "اكتب كلمة وتظهر فقاعة فوق رأسك عند كل مستخدمين السكربت المتصلين. غير المستخدمين يرون سطرا غير مقروء في الشات." or "Type a word and a bubble appears above your head for every connected script user. Everyone else sees an unreadable line in the real chat." })
+local chatText = ""
+tCh:Input({ Title = (State.lang == "ar") and "الرسالة" or "Message", Placeholder = (State.lang == "ar") and "اكتب هنا" or "Type here", Callback = function(t) chatText = tostring(t or "") end })
+tCh:Button({ Title = "/send", Callback = function() netChat(chatText) end })
+tCh:Button({ Title = "/connected users", Callback = function()
+local n = {}
+for p in pairs(Net.peers) do if p.Parent then table.insert(n, p.Name) end end
+notify(#n == 0 and ((State.lang == "ar") and "لا احد متصل" or "Nobody connected") or table.concat(n, ", "))
+end })
+;(function()
+local Sk = { fold = nil, anim = {}, undo = {}, t = 0, hip = nil }
+local BLK, RED, GLO = RGB(10, 10, 14), RGB(255, 25, 25), Enum.Material.Neon
+local FAB = Enum.Material.Fabric
+local function skChar()
+local c = lp.Character
+local h = c and c:FindFirstChildOfClass("Humanoid")
+local r = c and c:FindFirstChild("HumanoidRootPart")
+local hd = c and c:FindFirstChild("Head")
+if c and h and r and hd then return c, h, r, hd end
+end
+local function skReset()
+Updaters.dkskin = nil
+for i = #Sk.undo, 1, -1 do pcall(Sk.undo[i]) end
+Sk.undo, Sk.anim = {}, {}
+if Sk.fold then pcall(function() Sk.fold:Destroy() end) end
+Sk.fold = nil
+end
+connect(lp.CharacterAdded, function() Sk.undo, Sk.anim, Sk.fold = {}, {}, nil Updaters.dkskin = nil end)
+local function add(par, cf, size, col, mat, shape, tr)
+local p = new("Part", { Size = size, Color = col, Material = mat or FAB, Transparency = tr or 0, CanCollide = false, CanQuery = false, CanTouch = false, Massless = true, TopSurface = Enum.SurfaceType.Smooth, BottomSurface = Enum.SurfaceType.Smooth, Shape = shape or Enum.PartType.Block }, Sk.fold)
+local w = new("Weld", { Part0 = par, Part1 = p, C0 = cf }, p)
+return p, w
+end
+local function mv(par, pivot, off, size, col, mat, shape, tr, fn, ph)
+local p, w = add(par, pivot * off, size, col, mat, shape, tr)
+if fn then table.insert(Sk.anim, { w = w, pivot = pivot, off = off, fn = fn, ph = ph or 0 }) end
+return p, w
+end
+local UP = CFrame.Angles(0, 0, math.rad(90))
+local function glow(p, col, rng, br)
+new("PointLight", { Color = col, Range = rng or 7, Brightness = br or 1.5 }, p)
+end
+local function smoke(p, col, rate)
+pcall(function()
+new("ParticleEmitter", { Texture = "rbxasset://textures/particles/smoke_main.dds", Color = ColorSequence.new(col), Rate = rate or 10, Lifetime = NumberRange.new(1.2, 2.2), Speed = NumberRange.new(0.5, 1.5), LightEmission = 0.8, Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 3) }), Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) }), RotSpeed = NumberRange.new(-40, 40) }, p)
+end)
+end
+local function body(c, col)
+local bc = c:FindFirstChildOfClass("BodyColors")
+if not bc then return end
+local ks = { "HeadColor3", "TorsoColor3", "LeftArmColor3", "RightArmColor3", "LeftLegColor3", "RightLegColor3" }
+local old = {}
+for _, k in ipairs(ks) do old[k] = bc[k] bc[k] = col end
+table.insert(Sk.undo, function() for k, v in pairs(old) do bc[k] = v end end)
+end
+local function limb(c, side, which)
+local r6 = c:FindFirstChild(side .. " Arm")
+if r6 then return r6 end
+return c:FindFirstChild(side .. (which == "low" and "LowerArm" or "UpperArm"))
+end
+local function tendrils(r)
+for i = 1, 6 do
+local x = (i - 3.5) * 0.35
+mv(r, CFrame.new(x, 1.0, 0.5), CFrame.new(0, 0, 2.2), V3(0.13, 0.13, 4.4), BLK, FAB, nil, 0, function(t, sp, air, ph)
+return CFrame.Angles(math.sin(t * 2 + ph) * 0.35 - 0.3, math.cos(t * 1.7 + ph) * 0.4 + (i - 3.5) * 0.12, 0)
+end, i)
+end
+end
+local function mist(r, col, rate)
+local p = add(r, CFrame.new(0, -3, 0), V3(1, 1, 1), col, FAB, nil, 1)
+smoke(p, col, rate)
+end
+local function hover(h, extra)
+Sk.hip = h.HipHeight
+table.insert(Sk.undo, function() h.HipHeight = Sk.hip end)
+Sk.float = extra
+end
+local function skUpdate(dt)
+Sk.t = Sk.t + dt
+local c, h, r = skChar()
+if not c or not Sk.fold or not Sk.fold.Parent then return skReset() end
+local v = r.AssemblyLinearVelocity
+local sp = Vector3.new(v.X, 0, v.Z).Magnitude
+local st = h:GetState()
+local air = st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping
+for _, a in ipairs(Sk.anim) do
+a.w.C0 = a.pivot * a.fn(Sk.t, sp, air, a.ph) * a.off
+end
+if Sk.float and Sk.hip then h.HipHeight = Sk.hip + Sk.float + math.sin(Sk.t * 2) * 0.25 end
+end
+local SKINS = {
+{ "Faceless Man", function(c, h, r, hd)
+body(c, RGB(235, 232, 228))
+local d = hd:FindFirstChildOfClass("Decal")
+if d then local o = d.Transparency d.Transparency = 1 table.insert(Sk.undo, function() d.Transparency = o end) end
+local t = c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso")
+if t then
+add(t, CFrame.new(0, 0, 0), V3(t.Size.X + 0.1, t.Size.Y + 0.05, t.Size.Z + 0.1), BLK, FAB)
+add(t, CFrame.new(0, 0.1, -t.Size.Z / 2 - 0.06), V3(0.3, t.Size.Y * 0.7, 0.05), RED, FAB)
+end
+for _, s in ipairs({ "Left", "Right" }) do
+local u, lo = limb(c, s, "up"), limb(c, s, "low")
+if u then add(u, CFrame.new(0, 0, 0), V3(u.Size.X + 0.1, u.Size.Y * 0.98, u.Size.Z + 0.1), BLK, FAB) end
+local leg = c:FindFirstChild(s .. " Leg") or c:FindFirstChild(s .. "UpperLeg")
+if leg then add(leg, CFrame.new(0, 0, 0), V3(leg.Size.X + 0.1, leg.Size.Y * 0.98, leg.Size.Z + 0.1), BLK, FAB) end
+end
+tendrils(r)
+mist(r, RGB(20, 20, 24), 6)
+end },
+}
+local KEYS = { "faceless" }
+local function skApply(sd)
+local c, h, r, hd = skChar()
+if not c then notify("No character yet") return end
+skReset()
+Sk.fold = new("Folder", { Name = "LyraSkin" }, c)
+local ok, err = pcall(sd[2], c, h, r, hd)
+if not ok then notify("Skin error: " .. tostring(err)) skReset() return end
+Updaters.dkskin = skUpdate
+notify(sd[1] .. " on")
+end
+for i, sd in ipairs(SKINS) do
+table.insert(Cmds, { names = { "/skin " .. KEYS[i] }, run = function() skApply(sd) end })
+end
+table.insert(Cmds, { names = { "/unskin" }, run = function() skReset() notify("Skin removed") end })
+local function moveTool()
+local bp = lp:FindFirstChildOfClass("Backpack")
+if not bp then return end
+for _, holder in ipairs({ bp, lp.Character }) do
+local o = holder and holder:FindFirstChild("Movement Tool")
+if o then o:Destroy() end
+end
+local tool = new("Tool", { Name = "Movement Tool", RequiresHandle = false, CanBeDropped = false, ToolTip = "Tap a block to lift it, tap again to place it" }, bp)
+local mouse = lp:GetMouse()
+local sel, box, a0, a1, bm, hb
+local PUR = RGB(170, 70, 255)
+local function drop()
+if hb then hb:Disconnect() hb = nil end
+for _, o in ipairs({ box, a0, a1, bm }) do if o then pcall(function() o:Destroy() end) end end
+box, a0, a1, bm, sel = nil, nil, nil, nil, nil
+pcall(function() mouse.TargetFilter = nil end)
+end
+local function isOk(t)
+if not t or not t:IsA("BasePart") then return false end
+if lp.Character and t:IsDescendantOf(lp.Character) then return false end
+local m = t:FindFirstAncestorOfClass("Model")
+if m and Players:GetPlayerFromCharacter(m) then return false end
+return true
+end
+tool.Activated:Connect(function()
+if sel then drop() return end
+local t = mouse.Target
+if not isOk(t) then return end
+sel = t
+box = new("SelectionBox", { Adornee = t, Color3 = PUR, SurfaceColor3 = PUR, SurfaceTransparency = 0.75, LineThickness = 0.06 }, t)
+local root = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+a1 = new("Attachment", {}, t)
+if root then
+a0 = new("Attachment", { Position = V3(0, 1, 0) }, root)
+bm = new("Beam", { Attachment0 = a0, Attachment1 = a1, Color = ColorSequence.new(PUR), Width0 = 0.25, Width1 = 0.25, LightEmission = 1, FaceCamera = true, Segments = 1 }, t)
+end
+local rot = t.CFrame - t.CFrame.Position
+hb = RunService.Heartbeat:Connect(function()
+if not sel or not sel.Parent then drop() return end
+pcall(function() mouse.TargetFilter = sel end)
+local hit = mouse.Hit
+if not hit then return end
+sel.CFrame = CFrame.new(hit.Position + V3(0, sel.Size.Y / 2 + 0.5, 0)) * rot
+sel.AssemblyLinearVelocity = V3(0, 0, 0)
+end)
+end)
+tool.Unequipped:Connect(drop)
+tool.Destroying:Connect(drop)
+onCleanup(function() drop() pcall(function() tool:Destroy() end) end)
+notify("Movement Tool added to your backpack")
+end
+table.insert(Cmds, { names = { "/movement tool", "/movement" }, run = moveTool })
+tA:Button({ Title = "/movement tool", Callback = moveTool })
+local scaring = false
+local function jumpscare()
+if scaring then return end
+scaring = true
+local gui = new("ScreenGui", { Name = "LyraScare", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1000 }, guiParent())
+local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = RGB(0, 0, 0), BorderSizePixel = 0, ZIndex = 1 }, gui)
+local face = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.25, 0.25), BackgroundColor3 = RGB(150, 150, 140), BorderSizePixel = 0, ZIndex = 2 }, bg)
+new("UIAspectRatioConstraint", { AspectRatio = 0.8 }, face)
+corner(face, 400)
+for _, sx in ipairs({ 0.3, 0.7 }) do
+local e = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(sx, 0.36), Size = UDim2.fromScale(0.26, 0.2), BackgroundColor3 = RGB(0, 0, 0), BorderSizePixel = 0, ZIndex = 3 }, face)
+corner(e, 100)
+local p = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.28, 0.28), BackgroundColor3 = RGB(255, 20, 20), BorderSizePixel = 0, ZIndex = 4 }, e)
+corner(p, 100)
+end
+local mouth = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.74), Size = UDim2.fromScale(0.6, 0.3), BackgroundColor3 = RGB(0, 0, 0), BorderSizePixel = 0, ZIndex = 3 }, face)
+corner(mouth, 60)
+for i = 1, 6 do
+new("Frame", { Position = UDim2.fromScale((i - 1) / 6 + 0.02, 0), Size = UDim2.fromScale(0.12, 0.28), BackgroundColor3 = RGB(235, 235, 220), BorderSizePixel = 0, ZIndex = 4 }, mouth)
+new("Frame", { Position = UDim2.fromScale((i - 1) / 6 + 0.02, 0.72), Size = UDim2.fromScale(0.12, 0.28), BackgroundColor3 = RGB(235, 235, 220), BorderSizePixel = 0, ZIndex = 4 }, mouth)
+end
+for _, id in ipairs({ { "rbxasset://sounds/impact_explosion_03.mp3", 0.45 }, { "rbxasset://sounds/uuhhh.mp3", 0.3 } }) do
+local snd = new("Sound", { SoundId = id[1], Volume = 1, PlaybackSpeed = id[2] }, gui)
+pcall(function() snd:Play() end)
+end
+TweenService:Create(face, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1.0, 1.0) }):Play()
+task.spawn(function()
+local t0 = os.clock()
+while os.clock() - t0 < 1.3 and gui.Parent do
+face.Position = UDim2.fromScale(0.5 + (math.random() - 0.5) * 0.03, 0.5 + (math.random() - 0.5) * 0.03)
+task.wait(0.03)
+end
+TweenService:Create(bg, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+TweenService:Create(face, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+task.wait(0.45)
+pcall(function() gui:Destroy() end)
+scaring = false
+end)
+end
+NetFx.jumpscare = function(plr)
+if plr ~= lp then return true end
+if os.clock() - (LY.lastScare or -99) < 20 then return false end
+LY.lastScare = os.clock()
+jumpscare()
+return true
+end
+table.insert(Cmds, { names = { "/jumpscare", "/scare" }, targeted = true, run = function(ts) eachTarget(ts, function(p) netSend("jumpscare", p.Name) return NetFx.jumpscare(p) end) end })
+CmdSorted = {}
+for _, c2 in ipairs(Cmds) do table.insert(CmdSorted, c2) end
+table.sort(CmdSorted, function(x, y) return longest(x) > longest(y) end)
+onCleanup(skReset)
+end)()
+task.delay(2, function() notify("Other Lyra users can run effects on you, including a sudden jumpscare. See the Welcome tab.") end)
+end
+genv.LyraUnload = function()
+alive = false
+Loop.on = false
+unjailAll()
+for _, fn in ipairs(cleanups) do pcall(fn) end
+for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+pcall(function() if Window then Window:Destroy() end end)
+pcall(camRestore)
+conns, cleanups = {}, {}
+genv.LyraUnload = nil
+end
+task.spawn(function()
+WindUI = loadWindUI()
+if not WindUI then
+local msg = (LY.loadErr == "net") and "Could not load the interface. Check your internet connection and run the script again." or T("loading_fail") .. ". Please run the script again."
+warn("[Lyra] " .. msg .. " " .. tostring(LY.loadMsg or ""))
+pcall(function()
+game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Lyra hub", Text = msg, Duration = 10 })
+end)
+return
+end
+local ok, err = pcall(buildWindow)
+if ok then
+task.spawn(function()
+task.wait(0.6)
+local function pick(title)
+for i, tb in ipairs(LY.tabs) do
+if tb.title == title then
+pcall(function() tb.obj:Select() end)
+pcall(function() Window:SelectTab(i) end)
+return true
+end
+end
+return false
+end
+local function remember(title)
+genv.LyraTab = title
+pcall(function() writefile("LyraTab.txt", title) end)
+end
+pcall(function()
+for _, tb in ipairs(LY.tabs) do
+for _, d in ipairs(guiParent():GetDescendants()) do
+if d:IsA("TextLabel") and d.Text == tb.title and d.AbsoluteSize.X < 300 then
+local a = d
+for _ = 1, 3 do
+if a.Parent and a.Parent:IsA("GuiObject") then a = a.Parent end
+end
+local conn = a.InputBegan:Connect(function(i)
+if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then remember(tb.title) end
+end)
+table.insert(conns, conn)
+end
+end
+end
+end)
+local saved = genv.LyraTab
+if not saved then pcall(function() saved = readfile("LyraTab.txt") end) end
+if saved then pick(saved) end
+LY.selTab = function() local sv = genv.LyraTab if sv then pick(sv) else pcall(function() Window:SelectTab(1) end) end end
+while alive do
+task.wait(1)
+for _, tb in ipairs(LY.tabs) do
+local okS, isSel = pcall(function() return tb.obj.Selected end)
+if okS and isSel == true and genv.LyraTab ~= tb.title then
+remember(tb.title)
+end
+end
+end
+end)
+end
+if not ok then
+warn("[Lyra] " .. tostring(err))
+pcall(function()
+game:GetService("StarterGui"):SetCore("SendNotification", { Title = "Lyra hub", Text = "The interface failed to open. Run the script again.", Duration = 8 })
+end)
+end
+end)
