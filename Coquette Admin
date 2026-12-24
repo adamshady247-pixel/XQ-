@@ -1,0 +1,247 @@
+local Players, RunService, TweenService, Debris, TCS = game:GetService("Players"), game:GetService("RunService"), game:GetService("TweenService"), game:GetService("Debris"), game:GetService("TextChatService")
+local Lighting = game:GetService("Lighting")
+local lp, RGB, V3, CF, CA, MAT, PT, genv = Players.LocalPlayer, Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles, Enum.Material, Enum.PartType, (getgenv and getgenv()) or _G
+if genv.CoquetteUnload then pcall(genv.CoquetteUnload) end
+local WHITE, JAIL_COLOR, OOF, alive, conns, cleanups, Updaters = Color3.new(1,1,1), RGB(52,235,212), "rbxasset://sounds/uuhhh.mp3", true, {}, {}, {}
+local function conn(s,f) local c=s:Connect(f); table.insert(conns,c); return c end
+local function onC(f) table.insert(cleanups,f) end
+local function new(k,p,par) local o=Instance.new(k); for i,v in pairs(p or {}) do o[i]=v end; if par then o.Parent=par end; return o end
+local function rnd(a,b) return a+math.random()*(b-a) end
+local function root(p) local c=(p or lp).Character; return c and c:FindFirstChild("HumanoidRootPart") end
+local function guiP() if gethui then local ok,h=pcall(gethui); if ok and h then return h end end; if pcall(function() return game:GetService("CoreGui").Name end) then return game:GetService("CoreGui") end; return lp:WaitForChild("PlayerGui") end
+local FXF = new("Folder",{Name="Coquette_FX"},workspace); onC(function() pcall(function() FXF:Destroy() end) end)
+local function sfx(pos,id,vol) pcall(function() local p=new("Part",{Anchored=true,CanCollide=false,Transparency=1,Position=pos},FXF); local s=new("Sound",{SoundId=id,Volume=vol or 1,RollOffMaxDistance=250},p); s:Play(); Debris:AddItem(p,5) end) end
+local WindUI, Window
+local function notify(t) pcall(function() WindUI:Notify({Title="Coquette Admin",Content=t,Duration=3}) end) end
+
+local function attachAdminTag(ch)
+	local head = ch and ch:WaitForChild("Head", 5)
+	if not head then return end
+	local old = head:FindFirstChild("CoquetteTag"); if old then old:Destroy() end
+	local b = new("BillboardGui",{Name="CoquetteTag",Size=UDim2.fromOffset(196,36),StudsOffset=V3(0,3.2,0),AlwaysOnTop=true,Adornee=head},head)
+	local l = new("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundColor3=RGB(24,58,88),BackgroundTransparency=0.22,BorderSizePixel=0,Text="Usuário admin",Font=Enum.Font.GothamMedium,TextSize=20,TextColor3=WHITE},b)
+	new("UICorner",{CornerRadius=UDim.new(0,10)},l)
+end
+if lp.Character then task.spawn(attachAdminTag, lp.Character) end
+conn(lp.CharacterAdded, function(c) task.spawn(attachAdminTag, c) end)
+
+local function hideInto(sv,ch) for _,o in ipairs(ch:GetDescendants()) do if (o:IsA("BasePart") or o:IsA("Decal") or o:IsA("Texture")) and sv[o]==nil then sv[o]=o.Transparency; o.Transparency=1 end end; local h=ch:FindFirstChildOfClass("Humanoid"); if h and sv.__d==nil then sv.__d=h.DisplayDistanceType; h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end end
+local function restoreSaved(sv,ch) for o,t in pairs(sv) do if typeof(o)=="Instance" and o.Parent then o.Transparency=t end end; local h=ch and ch:FindFirstChildOfClass("Humanoid"); if h and sv.__d~=nil then h.DisplayDistanceType=sv.__d end end
+local function cloneChar(ch) pcall(function() ch.Archivable=true end); local c=ch:Clone(); if not c then return end; for _,d in ipairs(c:GetDescendants()) do if d:IsA("BaseScript") then d:Destroy() end; if d:IsA("BasePart") then d.Anchored=true; d.CanCollide=false end end; c.PrimaryPart=c.PrimaryPart or c:FindFirstChild("HumanoidRootPart"); local h=c:FindFirstChildOfClass("Humanoid"); if h then h.DisplayDistanceType=Enum.HumanoidDisplayDistanceType.None end; return c end
+local Active={}
+local function release(p) local a=Active[p]; if not a then return end; Active[p]=nil; for _,o in ipairs(a.objs) do pcall(function() o:Destroy() end) end; pcall(a.restore) end
+local function begin(p,k) release(p); local ch,r=p.Character,root(p); if not (ch and r) then return end; local cl=cloneChar(ch); if not cl then return end; cl.Parent=FXF; local sv={}; hideInto(sv,ch); local a={kind=k,clone=cl,objs={cl},restore=function() restoreSaved(sv,ch) end,cf=r.CFrame,t=0}; Active[p]=a; return a end
+onC(function() for p in pairs(Active) do release(p) end end)
+
+local Kicked, kickUi = {}, nil
+local function listVis(p,v) pcall(function() local id=tostring(p.UserId); for _,d in ipairs(game:GetService("CoreGui"):GetDescendants()) do if d:IsA("GuiObject") and (d.Name==p.Name or d.Name==p.DisplayName or d.Name=="p_"..id or d.Name=="PlayerEntry_"..id or d.Name==id) then d.Visible=v end end end) end
+local function showKick() if kickUi then return end; local g=new("ScreenGui",{Name="Coquette_Kick",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=2e3},guiP()); local bg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=RGB(16,16,20),BorderSizePixel=0},g); local card=new("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromOffset(340,170),BackgroundColor3=RGB(28,28,34),BorderSizePixel=0},bg); new("UICorner",{CornerRadius=UDim.new(0,14)},card); new("TextLabel",{Position=UDim2.fromOffset(18,20),Size=UDim2.new(1,-36,0,30),BackgroundTransparency=1,Text="Desconectado",Font=Enum.Font.GothamBlack,TextSize=20,TextColor3=WHITE,TextXAlignment=Enum.TextXAlignment.Left},card); new("TextLabel",{Position=UDim2.fromOffset(18,56),Size=UDim2.new(1,-36,0,48),BackgroundTransparency=1,Text="Removido localmente da sessão.",Font=Enum.Font.Gotham,TextSize=14,TextColor3=RGB(205,210,220),TextWrapped=true,TextXAlignment=Enum.TextXAlignment.Left},card); local b=new("TextButton",{Name="RestoreKickBtn",AnchorPoint=Vector2.new(.5,1),Position=UDim2.new(.5,0,1,-18),Size=UDim2.fromOffset(180,38),BackgroundColor3=JAIL_COLOR,Text="Restaurar",Font=Enum.Font.GothamBold,TextSize=14,TextColor3=RGB(10,20,20)},card); new("UICorner",{CornerRadius=UDim.new(0,10)},b); b.MouseButton1Click:Connect(function() Kicked[lp]=nil; listVis(lp,true); if kickUi then kickUi:Destroy(); kickUi=nil end end); kickUi=g end
+local function kickLocal(p) if p==lp then Kicked[lp]=true; showKick(); return true end; Kicked[p]={sv={},ch=p.Character}; if p.Character then hideInto(Kicked[p].sv,p.Character) end; listVis(p,false); return true end
+local function unkickLocal(p) if p==lp then Kicked[lp]=nil; listVis(lp,true); if kickUi then kickUi:Destroy(); kickUi=nil end; return true end; local k=Kicked[p]; if not k then return false end; Kicked[p]=nil; if k.ch then restoreSaved(k.sv,k.ch) end; listVis(p,true); return true end
+local kAcc=0; Updaters.kick=function(dt) kAcc+=dt; if kAcc<.5 then return end; kAcc=0; for p,k in pairs(Kicked) do if p~=lp then if not p.Parent then Kicked[p]=nil else local ch=p.Character; if ch then if k.ch~=ch then k.sv={}; k.ch=ch end; hideInto(k.sv,ch) end; listVis(p,false) end end end end
+onC(function() for p in pairs(Kicked) do unkickLocal(p) end end)
+
+local function boom(pos,r) local s=new("Part",{Shape=PT.Ball,Size=V3(2,2,2),Color=JAIL_COLOR,Material=MAT.Neon,Anchored=true,CanCollide=false,Position=pos,Transparency=.2},FXF); TweenService:Create(s,TweenInfo.new(.6),{Size=V3(r*2,r*2,r*2),Transparency=1}):Play(); Debris:AddItem(s,.8) end
+local function kill(p,hold) if p==lp then local h=lp.Character and lp.Character:FindFirstChildOfClass("Humanoid"); if h then h.Health=0; sfx(root() and root().Position or V3(),OOF,1); return true end; return false end; local a=begin(p,"dead"); if not a then return false end; local pos=a.cf.Position; sfx(pos,OOF,1); for _,d in ipairs(a.clone:GetDescendants()) do if d:IsA("JointInstance") then d:Destroy() end; if d:IsA("BasePart") then if d.Name=="HumanoidRootPart" then d:Destroy() else d.Anchored=false; d.CanCollide=true; local o=d.Position-pos; o=o.Magnitude>.1 and o.Unit or V3(0,1,0); d.AssemblyLinearVelocity=o*rnd(8,20)+V3(0,rnd(10,22),0) end end end; task.delay(hold or 6,function() if Active[p]==a then release(p) end end); return true end
+local function killPlus(p) local r=root(p); if r then for i=1,5 do local sh=new("Part",{Size=V3(1.4,1.4,1.4),Material=MAT.Neon,Color=Color3.fromHSV(i/5,.85,1),Anchored=false,CanCollide=false,Position=r.Position+V3(0,2,0)},FXF); sh.AssemblyLinearVelocity=V3(rnd(-35,35),rnd(20,55),rnd(-35,35)); Debris:AddItem(sh,3) end; boom(r.Position,18) end; return kill(p,5) end
+local function verifyP(p) local h=p.Character and p.Character:FindFirstChild("Head"); if not h then return false end; local o=h:FindFirstChild("CoquetteVerify"); if o then o:Destroy() end; local b=new("BillboardGui",{Name="CoquetteVerify",Size=UDim2.fromOffset(126,28),StudsOffset=V3(0,3.8,0),AlwaysOnTop=true,Adornee=h},h); local l=new("TextLabel",{Size=UDim2.fromScale(1,1),BackgroundColor3=RGB(24,58,88),BackgroundTransparency=.22,BorderSizePixel=0,Text="✓ VERIFICADO",Font=Enum.Font.GothamMedium,TextSize=13,TextColor3=WHITE},b); new("UICorner",{CornerRadius=UDim.new(0,10)},l); Debris:AddItem(b,30); return true end
+local function ragdoll(p) local c=p.Character; local h,r=c and c:FindFirstChildOfClass("Humanoid"),c and c:FindFirstChild("HumanoidRootPart"); if not (h and r) then return false end; pcall(function() h:ChangeState(Enum.HumanoidStateType.FallingDown); h.Sit=true; r.AssemblyAngularVelocity=V3(rnd(-14,14),rnd(-10,10),rnd(-14,14)); r.AssemblyLinearVelocity=V3(rnd(-18,18),-12,rnd(-18,18)) end); return true end
+
+local Jailed={}
+local function jail(p) if Jailed[p] then return true end; local r=root(p); if not r then return false end; local pos,objs,y=r.Position,{},r.Position.Y+.5; for _,cf in ipairs({CF(pos.X,y,pos.Z-2.4),CF(pos.X,y,pos.Z+2.4)}) do table.insert(objs,new("Part",{Size=V3(5,7,.6),Color=JAIL_COLOR,Material=MAT.Neon,Transparency=.35,Anchored=true,CanCollide=p==lp,CFrame=cf},FXF)) end; for _,cf in ipairs({CF(pos.X-2.4,y,pos.Z),CF(pos.X+2.4,y,pos.Z)}) do table.insert(objs,new("Part",{Size=V3(.6,7,5),Color=JAIL_COLOR,Material=MAT.Neon,Transparency=.35,Anchored=true,CanCollide=p==lp,CFrame=cf},FXF)) end; for _,cf in ipairs({CF(pos.X,y+3.8,pos.Z),CF(pos.X,y-3.8,pos.Z)}) do table.insert(objs,new("Part",{Size=V3(5,.6,5),Color=JAIL_COLOR,Material=MAT.Neon,Transparency=.35,Anchored=true,CanCollide=p==lp,CFrame=cf},FXF)) end; Jailed[p]=objs; return true end
+local function unjail(p) local o=Jailed[p]; if not o then return end; Jailed[p]=nil; for _,x in ipairs(o) do pcall(function() x:Destroy() end) end end
+local function unjailAll() for p in pairs(Jailed) do unjail(p) end end; onC(unjailAll)
+
+local scaring=false
+local function jumpscare() if scaring then return end; scaring=true; local g=new("ScreenGui",{Name="CoquetteScare",ResetOnSpawn=false,IgnoreGuiInset=true,DisplayOrder=1e3},guiP()); local bg=new("Frame",{Size=UDim2.fromScale(1,1),BackgroundColor3=RGB(0,0,0),BackgroundTransparency=.2,BorderSizePixel=0},g); local f=new("Frame",{AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromScale(.5,.5),Size=UDim2.fromScale(.25,.25),BackgroundColor3=JAIL_COLOR,BackgroundTransparency=.15,BorderSizePixel=0},bg); new("UICorner",{CornerRadius=UDim.new(0,400)},f); local x=new("TextButton",{Name="CloseScareBtn",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-16,0,16),Size=UDim2.fromOffset(44,44),BackgroundColor3=RGB(24,24,28),BackgroundTransparency=0,Text="X",Font=Enum.Font.GothamBlack,TextSize=20,TextColor3=WHITE},bg); new("UICorner",{CornerRadius=UDim.new(0,12)},x); sfx(root() and root().Position or V3(),OOF,2); TweenService:Create(f,TweenInfo.new(.25,Enum.EasingStyle.Back,Enum.EasingDirection.Out),{Size=UDim2.fromScale(.7,.7)}):Play(); local function done() scaring=false; pcall(function() g:Destroy() end) end; x.MouseButton1Click:Connect(done); task.delay(2.5,done) end
+
+---------------- BACKROOMS ----------------
+-- Troque os IDs aqui para usar outras imagens
+local function img(id) return "rbxthumb://type=Asset&id="..id.."&w=420&h=420" end
+local BR_WALL, BR_FLOOR, BR_CEIL = img(11316017277), img(11316012325), img(12781257388)
+local BR_ORIGIN = V3(0, 3000, 0)
+local CELL, GRID, HEIGHT = 20, 10, 14
+local brModel, brReturn, brLight
+
+local function brPart(size, pos, color, material, tex, faces, tile)
+	local p = new("Part",{Size=size,Position=pos,Color=color,Material=material,Anchored=true,TopSurface=Enum.SurfaceType.Smooth,BottomSurface=Enum.SurfaceType.Smooth},brModel)
+	for _,face in ipairs(faces or {}) do
+		new("Texture",{Texture=tex,Face=face,StudsPerTileU=tile,StudsPerTileV=tile},p)
+	end
+	return p
+end
+
+local function buildBackrooms()
+	if brModel and brModel.Parent then return end
+	brModel = new("Model",{Name="Backrooms"},FXF)
+	local total, O = CELL*GRID, BR_ORIGIN
+	local half = total/2
+	local sides = {Enum.NormalId.Front,Enum.NormalId.Back,Enum.NormalId.Left,Enum.NormalId.Right}
+	local yellow = RGB(214,196,110)
+	local function wall(size, pos) brPart(size, pos, yellow, MAT.SmoothPlastic, BR_WALL, sides, 10) end
+
+	brPart(V3(total,1,total), O+V3(0,-.5,0), RGB(160,140,80), MAT.Fabric, BR_FLOOR, {Enum.NormalId.Top}, 10)
+	brPart(V3(total,1,total), O+V3(0,HEIGHT+.5,0), RGB(225,215,165), MAT.SmoothPlastic, BR_CEIL, {Enum.NormalId.Bottom}, 10)
+
+	for _,s in ipairs({-1,1}) do
+		wall(V3(total,HEIGHT,1), O+V3(0,HEIGHT/2,s*half))
+		wall(V3(1,HEIGHT,total), O+V3(s*half,HEIGHT/2,0))
+	end
+
+	local spawnPos = V3(CELL/2,0,CELL/2)
+	for i=1,GRID-1 do
+		for j=0,GRID-1 do
+			local line, mid = -half+i*CELL, -half+(j+.5)*CELL
+			if math.random()<.35 and (V3(line,0,mid)-spawnPos).Magnitude>CELL then
+				wall(V3(1.5,HEIGHT,CELL*rnd(.5,1)), O+V3(line,HEIGHT/2,mid))
+			end
+			if math.random()<.35 and (V3(mid,0,line)-spawnPos).Magnitude>CELL then
+				wall(V3(CELL*rnd(.5,1),HEIGHT,1.5), O+V3(mid,HEIGHT/2,line))
+			end
+		end
+	end
+
+	-- Luzes do teto
+	for i=0,GRID-1,2 do
+		for j=0,GRID-1,2 do
+			local panel = brPart(V3(8,.2,4), O+V3(-half+(i+.5)*CELL, HEIGHT-.1, -half+(j+.5)*CELL), RGB(255,250,220), MAT.Neon)
+			panel.CanCollide = false
+			new("SurfaceLight",{Face=Enum.NormalId.Bottom,Angle=160,Range=40,Brightness=1.6,Color=RGB(255,244,200)},panel)
+		end
+	end
+end
+
+local function restoreLight()
+	if not brLight then return end
+	for k,v in pairs(brLight) do pcall(function() Lighting[k]=v end) end
+	brLight = nil
+end
+
+local function enterBackrooms()
+	local r = root(); if not r then return false end
+	buildBackrooms()
+	if not brLight then
+		brReturn = r.CFrame
+		brLight = {Ambient=Lighting.Ambient, OutdoorAmbient=Lighting.OutdoorAmbient, Brightness=Lighting.Brightness, FogStart=Lighting.FogStart, FogEnd=Lighting.FogEnd, ExposureCompensation=Lighting.ExposureCompensation}
+	end
+	Lighting.Ambient = RGB(165,152,105); Lighting.OutdoorAmbient = RGB(165,152,105)
+	Lighting.Brightness = 2; Lighting.FogStart = 100; Lighting.FogEnd = 600; Lighting.ExposureCompensation = .15
+	r.AssemblyLinearVelocity = V3()
+	r.CFrame = CF(BR_ORIGIN+V3(CELL/2,4,CELL/2))
+	return true
+end
+
+local function leaveBackrooms()
+	local r = root()
+	restoreLight()
+	if r and brReturn then r.AssemblyLinearVelocity=V3(); r.CFrame=brReturn end
+	brReturn = nil
+	if brModel then brModel:Destroy(); brModel=nil end
+end
+
+conn(lp.CharacterAdded, function() restoreLight(); brReturn=nil end)
+onC(function() if brReturn then leaveBackrooms() else restoreLight() end end)
+-------------------------------------------
+
+local Frozen, Sel = {}, {v="Eu"}
+local Original, Clipped, noclip = setmetatable({},{__mode="k"}), {}, false
+local function hum(p) local c=p.Character; return c and c:FindFirstChildOfClass("Humanoid") end
+local function remember(h) if not Original[h] then Original[h]={speed=h.WalkSpeed,power=h.JumpPower,use=h.UseJumpPower} end end
+conn(RunService.Stepped,function() local c=noclip and lp.Character; if not c then return end; for _,d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") and d.CanCollide then Clipped[d]=true; d.CanCollide=false end end end)
+onC(function() noclip=false; for part in pairs(Clipped) do if part.Parent then part.CanCollide=true end end; for p in pairs(Frozen) do local r=root(p); if r then r.Anchored=false end end; local h=hum(lp); if h then workspace.CurrentCamera.CameraSubject=h end end)
+local Fx={
+	boom=function(p) local r=root(p); if not r then return false end; boom(r.Position,15); return kill(p) end,
+	freeze=function(p) local r=root(p); if not r then return false end; if Frozen[p] then return true end; r.Anchored=true; Frozen[p]=new("Part",{Size=V3(5.5,7.5,5.5),CFrame=r.CFrame,Material=MAT.Glass,Color=JAIL_COLOR,Transparency=.45,Anchored=true,CanCollide=false},FXF); return true end,
+	unfreeze=function(p) local r=root(p); if r then r.Anchored=false end; if Frozen[p] then pcall(function() Frozen[p]:Destroy() end); Frozen[p]=nil end; return true end,
+	burn=function(p) local c=p.Character; if not c then return false end; for _,d in ipairs(c:GetDescendants()) do if d:IsA("BasePart") then Debris:AddItem(new("Fire",{Size=5,Heat=9},d),8) end end; return true end,
+	bolt=function(p) local r=root(p); if not r then return false end; Debris:AddItem(new("Part",{Size=V3(.7,70,.7),CFrame=r.CFrame*CF(0,35,0),Material=MAT.Neon,Color=JAIL_COLOR,Anchored=true,CanCollide=false},FXF),.6); boom(r.Position,6); return true end,
+	launch=function(p) local r=root(p); if r then r.AssemblyLinearVelocity=V3(0,220,0); return true end; return false end,
+	fling=function(p) local r=root(p); if r then r.AssemblyLinearVelocity=V3(rnd(-140,140),120,rnd(-140,140)); return true end; return false end,
+	trip=ragdoll,
+	rocket=function(p) local r=root(p); if not r then return false end; local f=new("Fire",{Size=8,Heat=15},r); r.AssemblyLinearVelocity=V3(0,180,0); Debris:AddItem(f,4); return true end,
+	heal=function(p) local h=hum(p); if h then h.Health=h.MaxHealth; return true end; return false end,
+	speed=function(p) local h=hum(p); if h then remember(h); h.WalkSpeed=48; return true end; return false end,
+	jump=function(p) local h=hum(p); if h then remember(h); h.UseJumpPower=true; h.JumpPower=110; return true end; return false end,
+	reset=function(p) local h=hum(p); if not h then return false end; local o=Original[h]; if o then h.WalkSpeed,h.JumpPower,h.UseJumpPower=o.speed,o.power,o.use; Original[h]=nil end; return true end,
+	sit=function(p) local h=hum(p); if h then h.Sit=true; return true end; return false end,
+	noclip=function(p) if p~=lp then return false end; noclip=true; return true end,
+	clip=function(p) if p~=lp then return false end; noclip=false; for part in pairs(Clipped) do if part.Parent then part.CanCollide=true end end; table.clear(Clipped); return true end,
+	view=function(p) local h=hum(p); if h then workspace.CurrentCamera.CameraSubject=h; return true end; return false end,
+	unview=function() local h=hum(lp); if h then workspace.CurrentCamera.CameraSubject=h; return true end; return false end,
+	backrooms=function(p) if p~=lp then return false end; return enterBackrooms() end,
+	unbackrooms=function(p) if p~=lp then return false end; leaveBackrooms(); return true end,
+	bring=function(p) local m,r=root(),root(p); if m and r and p~=lp then r.CFrame=m.CFrame*CF(0,0,-4); return true end; return false end,
+	tp=function(p) local m,r=root(),root(p); if m and r and p~=lp then m.CFrame=r.CFrame*CF(0,0,4); return true end; return false end,
+	spinp=function(p) local a=begin(p,"spinp"); if a then a.life=6; return true end; return false end,
+	float=function(p) local a=begin(p,"float"); if a then a.life=6; return true end; return false end,
+	flip=function(p) local a=begin(p,"flip"); if a then a.life=6; return true end; return false end,
+	shake=function(p) local a=begin(p,"shake"); if a then a.life=6; return true end; return false end,
+	orbit=function(p) local a=begin(p,"orbit"); if a then a.life=6; return true end; return false end,
+	sink=function(p) local a=begin(p,"sink"); if a then a.life=6; return true end; return false end,
+}
+Updaters.fx=function(dt) local me=root(); for p,a in pairs(Active) do if Fx[a.kind] and a.life then a.life-=dt; a.t+=dt; if a.life<=0 then release(p) elseif a.kind=="spinp" then a.clone:PivotTo(a.cf*CA(0,a.t*14,0)) elseif a.kind=="float" then a.clone:PivotTo(a.cf*CF(0,5+math.sin(a.t*2)*1.2,0)) elseif a.kind=="flip" then a.clone:PivotTo(a.cf*CF(0,4,0)*CA(math.pi,a.t*2,0)) elseif a.kind=="shake" then a.clone:PivotTo(a.cf*CF(rnd(-.8,.8),rnd(-.4,.4),rnd(-.8,.8))) elseif a.kind=="orbit" and me then a.clone:PivotTo(CF(me.Position+V3(math.cos(a.t*2.2)*9,1,math.sin(a.t*2.2)*9),me.Position)) elseif a.kind=="sink" then a.clone:PivotTo(a.cf*CF(0,-math.abs(math.sin(a.t*1.2))*4,0)) end end end end
+
+local Net={pass="Coquette --#####@#$",peers={},pend={},seen={}}
+local function sendChat(msg) Net.seen[lp.UserId..msg]=os.clock(); if not pcall(function() TCS.TextChannels.RBXGeneral:SendAsync(msg) end) then pcall(function() game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(msg,"All") end) end end
+local function sig(n,nm) local h,s=5381,Net.pass..n..nm; for i=1,#s do h=(h*33+s:byte(i))%4294967296 end; return tostring(h) end
+local function netCmd(cmd,tgt) for p in pairs(Net.peers) do if p.Parent then sendChat(Net.pass.." cmd "..cmd.." "..tgt); return end end end
+local function exec(cmd,p) if cmd=="kill" then return kill(p) elseif cmd=="killplus" then return killPlus(p) elseif cmd=="verify" then return verifyP(p) elseif cmd=="ragdoll" then return ragdoll(p) elseif cmd=="kick" then return kickLocal(p) elseif cmd=="unkick" then return unkickLocal(p) elseif cmd=="jail" then return jail(p) elseif cmd=="unjail" then unjail(p); return true elseif cmd=="jumpscare" then jumpscare(); return true elseif Fx[cmd] then return Fx[cmd](p) end; return false end
+local function onNet(p,t) if not p or p==lp or type(t)~="string" then return end; local k=p.UserId..t; if Net.seen[k] and os.clock()-Net.seen[k]<1 then return end; Net.seen[k]=os.clock(); if t==Net.pass and not Net.peers[p] and not (Net.pend[p] and os.clock()-Net.pend[p].t<10) then local n=tostring(math.random(1e5,9e5)); Net.pend[p]={n=n,t=os.clock()}; sendChat(Net.pass.." ch "..n.." "..p.Name); return end; local esc=Net.pass:gsub("%p","%%%0"); local c0,a0,b0=t:match("^"..esc.." (%a+) (%d+) (%S+)$"); if c0=="ch" and b0==lp.Name then sendChat(Net.pass.." rs "..a0.." "..sig(a0,lp.Name)); return elseif c0=="rs" then local pd=Net.pend[p]; if pd and pd.n==a0 and b0==sig(a0,p.Name) and not Net.peers[p] then Net.peers[p]=true; Net.pend[p]=nil; notify(p.Name.." conectado") end; return end; if not Net.peers[p] then return end; local cmd,tgt=t:match("^"..esc.." cmd (%a+) (%S+)$"); if cmd and tgt and (tgt=="*" or tgt==lp.Name) then pcall(exec,cmd,lp) end end
+for _,p in ipairs(Players:GetPlayers()) do if p~=lp then conn(p.Chatted,function(m) onNet(p,m) end) end end
+conn(Players.PlayerAdded,function(p) conn(p.Chatted,function(m) onNet(p,m) end); if alive then task.delay(1.5,function() if alive then sendChat(Net.pass) end end) end end)
+conn(Players.PlayerRemoving,function(p) Net.peers[p]=nil; Net.pend[p]=nil end)
+conn(TCS.MessageReceived,function(m) local s=m.TextSource; onNet(s and Players:GetPlayerByUserId(s.UserId),m.Text) end)
+task.spawn(function() task.wait(0.8); if alive then sendChat(Net.pass) end end)
+
+conn(RunService.Heartbeat,function(dt) for _,f in pairs(Updaters) do pcall(f,dt) end end)
+
+local function loadWindUI()
+	for _,u in ipairs({"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua","https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"}) do
+		local ok,b=pcall(function() return game:HttpGet(u) end)
+		if ok and type(b)=="string" and #b>100 then local ok2,l=pcall(function() return loadstring(b)() end); if ok2 and type(l)=="table" then return l end end
+	end
+end
+local function pList() local v={"Eu","Aleatório","Todos"}; for _,p in ipairs(Players:GetPlayers()) do if p~=lp then table.insert(v,p.Name) end end; return v end
+local function targets() local v=Sel.v; if v=="Eu" then return {lp} end; if v=="Aleatório" then local l=Players:GetPlayers(); return #l>0 and {l[math.random(#l)]} or {} end; if v=="Todos" then local l={}; for _,p in ipairs(Players:GetPlayers()) do if p~=lp then table.insert(l,p) end end; return l end; local p=Players:FindFirstChild(v); return p and {p} or {} end
+
+local function runCmd(cmd)
+	local ts=targets(); if #ts==0 then notify("Nenhum jogador encontrado") return end
+	local todos=Sel.v=="Todos"
+	if todos then netCmd(cmd,"*") end
+	local ok=false
+	for _,p in ipairs(ts) do
+		if not todos and p~=lp and Net.peers[p] then netCmd(cmd,p.Name); ok=true end
+		local s,r=pcall(exec,cmd,p); if s and r then ok=true end
+	end
+	if not ok and not todos then notify("O comando não funcionou neste alvo") end
+end
+
+local Loop={on=false}
+local function setLoop(v) Loop.on=v; if v then task.spawn(function() while Loop.on and alive do for _,p in ipairs(targets()) do if p.Parent then pcall(kill,p,3) end end; task.wait(4) end end) end end
+
+---------------- UI ----------------
+WindUI = loadWindUI(); if not WindUI then return end
+pcall(function()
+	local hex = Color3.fromHex
+	WindUI:AddTheme({
+		Name="Coquette",
+		Background=hex("#121217"), Accent=hex("#1c1c24"), Dialog=hex("#1c1c24"),
+		Outline=hex("#3a3a4a"), Text=hex("#ffffff"), Placeholder=hex("#8a8a99"),
+		Button=hex("#2b2b37"), Icon=hex("#34ebd4"), Primary=hex("#34ebd4"), Toggle=hex("#1fbfab"),
+	})
+end)
+Window = WindUI:CreateWindow({Title="Coquette Admin",Icon="shield",Folder="CoquetteAdmin",Size=UDim2.fromOffset(580,440),Theme="Coquette",Transparent=false,Resizable=false,NewElements=true})
+pcall(function() Window:EditOpenButton({Title="Coquette",Icon="shield",CornerRadius=UDim.new(0,12),StrokeThickness=2,Color=ColorSequence.new(RGB(52,235,212)),OnlyMobile=false,Enabled=true,Draggable=true}) end)
+
+local tab = Window:Tab({Title="Admin",Icon="shield"})
+local dd = tab:Dropdown({Title="Alvo",Values=pList(),Value="Eu",Callback=function(v) Sel.v=type(v)=="table" and (v.Title or v[1]) or v end})
+local function ref() pcall(function() dd:Refresh(pList()) end) end
+tab:Button({Title="/refresh players",Callback=ref}); conn(Players.PlayerAdded,function() task.wait(1); ref() end); conn(Players.PlayerRemoving,function() task.wait(.5); ref() end)
+
+for _,c in ipairs({{"backrooms"},{"unbackrooms"},{"kill"},{"killplus"},{"verify"},{"kick"},{"unkick"},{"jail"},{"unjail"},{"freeze"},{"unfreeze"},{"heal"},{"speed"},{"jump"},{"reset"},{"sit"},{"noclip"},{"clip"},{"view"},{"unview"},{"bring"},{"goto","tp"},{"ragdoll"},{"trip"},{"fling"},{"rocket"},{"launch"},{"jumpscare"},{"explode","boom"},{"ignite","burn"},{"bolt"},{"spinp"},{"float"},{"flip"},{"shake"},{"orbit"},{"sink"}}) do
+	tab:Button({Title="/"..c[1],Callback=function() runCmd(c[2] or c[1]) end})
+end
+tab:Button({Title="/ragdoll redgold",Callback=function() for _,p in ipairs(Players:GetPlayers()) do local n=(p.Name.." "..p.DisplayName):lower(); if n:find("redgold") or n:find("red gold") then if p~=lp and Net.peers[p] then netCmd("ragdoll",p.Name) end; ragdoll(p); return end end; netCmd("ragdoll","RedGold") end})
+tab:Toggle({Title="/loop kill",Value=false,Callback=setLoop})
+
+genv.CoquetteUnload=function() alive=false; Loop.on=false; unjailAll(); for p in pairs(Kicked) do unkickLocal(p) end; for _,f in ipairs(cleanups) do pcall(f) end; for _,c in ipairs(conns) do pcall(function() c:Disconnect() end) end; pcall(function() if Window then Window:Destroy() end end); conns,cleanups={},{}; genv.CoquetteUnload=nil end
