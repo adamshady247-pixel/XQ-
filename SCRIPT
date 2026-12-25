@@ -1,0 +1,292 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui")
+
+-- المتغيرات الأساسية
+local isEnabled = false
+local currentScale = 1
+local originalHeads = {}
+
+-- إنشاء واجهة المستخدم (ScreenGui)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "VR7OM_HeadUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+-- ==========================================
+-- 1. واجهة التحميل (تطلع من تحت لفوق)
+-- ==========================================
+local loadingFrame = Instance.new("Frame")
+loadingFrame.Size = UDim2.new(0, 260, 0, 120)
+loadingFrame.Position = UDim2.new(0.5, -130, 1.2, 0) -- تبدأ مخفية تحت الشاشة
+loadingFrame.BackgroundColor3 = Color3.fromRGB(90, 10, 155)
+loadingFrame.BorderSizePixel = 0
+loadingFrame.Parent = screenGui
+
+local loadCorner = Instance.new("UICorner")
+loadCorner.CornerRadius = UDim.new(0, 12)
+loadCorner.Parent = loadingFrame
+
+local loadStroke = Instance.new("UIStroke")
+loadStroke.Color = Color3.fromRGB(200, 120, 255)
+loadStroke.Thickness = 2
+loadStroke.Parent = loadingFrame
+
+local loadTitle = Instance.new("TextLabel")
+loadTitle.Size = UDim2.new(1, 0, 0, 40)
+loadTitle.Position = UDim2.new(0, 0, 0.1, 0)
+loadTitle.BackgroundTransparency = 1
+loadTitle.Text = "VR7OM✨"
+loadTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+loadTitle.Font = Enum.Font.GothamBold
+loadTitle.TextSize = 22
+loadTitle.Parent = loadingFrame
+
+local loadSub = Instance.new("TextLabel")
+loadSub.Size = UDim2.new(1, 0, 0, 20)
+loadSub.Position = UDim2.new(0, 0, 0.45, 0)
+loadSub.BackgroundTransparency = 1
+loadSub.Text = "جاري التحميل..."
+loadSub.TextColor3 = Color3.fromRGB(230, 230, 250)
+loadSub.Font = Enum.Font.Gotham
+loadSub.TextSize = 13
+loadSub.Parent = loadingFrame
+
+-- خلفية شريط التحميل
+local loadBarBg = Instance.new("Frame")
+loadBarBg.Size = UDim2.new(0.8, 0, 0, 10)
+loadBarBg.Position = UDim2.new(0.1, 0, 0.72, 0)
+loadBarBg.BackgroundColor3 = Color3.fromRGB(45, 0, 80)
+loadBarBg.Parent = loadingFrame
+
+local loadBarCorner = Instance.new("UICorner")
+loadBarCorner.CornerRadius = UDim.new(1, 0)
+loadBarCorner.Parent = loadBarBg
+
+-- تعبئة شريط التحميل
+local loadBarFill = Instance.new("Frame")
+loadBarFill.Size = UDim2.new(0, 0, 1, 0)
+loadBarFill.BackgroundColor3 = Color3.fromRGB(200, 120, 255)
+loadBarFill.Parent = loadBarBg
+
+local loadFillCorner = Instance.new("UICorner")
+loadFillCorner.CornerRadius = UDim.new(1, 0)
+loadFillCorner.Parent = loadBarFill
+
+-- ==========================================
+-- 2. الإطار الرئيسي البنفسجي (مخفي حتى يكتمل التحميل)
+-- ==========================================
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 220, 0, 140)
+mainFrame.Position = UDim2.new(0.05, 0, 1.2, 0) -- يبدأ من تحت أيضاً
+mainFrame.BackgroundColor3 = Color3.fromRGB(106, 13, 173)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Visible = false
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 10)
+uiCorner.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, 0, 0, 35)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "VR7OM✨"
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 18
+titleLabel.Parent = mainFrame
+
+local toggleButton = Instance.new("TextButton")
+toggleButton.Size = UDim2.new(0.85, 0, 0, 35)
+toggleButton.Position = UDim2.new(0.075, 0, 0.3, 0)
+toggleButton.BackgroundColor3 = Color3.fromRGB(75, 0, 130)
+toggleButton.Text = "ريتش: معطل"
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.GothamSemibold
+toggleButton.TextSize = 14
+toggleButton.Parent = mainFrame
+
+local btnCorner = Instance.new("UICorner")
+btnCorner.CornerRadius = UDim.new(0, 8)
+btnCorner.Parent = toggleButton
+
+local sliderLabel = Instance.new("TextLabel")
+sliderLabel.Size = UDim2.new(0.85, 0, 0, 20)
+sliderLabel.Position = UDim2.new(0.075, 0, 0.62, 0)
+sliderLabel.BackgroundTransparency = 1
+sliderLabel.Text = "الحجم: 1"
+sliderLabel.TextColor3 = Color3.fromRGB(230, 230, 250)
+sliderLabel.Font = Enum.Font.Gotham
+sliderLabel.TextSize = 12
+sliderLabel.Parent = mainFrame
+
+local sliderBg = Instance.new("Frame")
+sliderBg.Size = UDim2.new(0.85, 0, 0, 10)
+sliderBg.Position = UDim2.new(0.075, 0, 0.8, 0)
+sliderBg.BackgroundColor3 = Color3.fromRGB(50, 0, 90)
+sliderBg.Parent = mainFrame
+
+local sliderCorner = Instance.new("UICorner")
+sliderCorner.CornerRadius = UDim.new(1, 0)
+sliderCorner.Parent = sliderBg
+
+local sliderFill = Instance.new("Frame")
+sliderFill.Size = UDim2.new(0, 0, 1, 0)
+sliderFill.BackgroundColor3 = Color3.fromRGB(200, 120, 255)
+sliderFill.Parent = sliderBg
+
+local fillCorner = Instance.new("UICorner")
+fillCorner.CornerRadius = UDim.new(1, 0)
+fillCorner.Parent = sliderFill
+
+-- ==========================================
+-- 3. تشغيل حركة التحميل من تحت لفوق
+-- ==========================================
+task.spawn(function()
+	-- صعود واجهة التحميل من الأسفل إلى منتصف الشاشة
+	local slideUp = TweenService:Create(
+		loadingFrame,
+		TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{Position = UDim2.new(0.5, -130, 0.5, -60)}
+	)
+	slideUp:Play()
+	slideUp.Completed:Wait()
+
+	-- ملء شريط التحميل خلال ثانيتين
+	local fillTween = TweenService:Create(
+		loadBarFill,
+		TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
+		{Size = UDim2.new(1, 0, 1, 0)}
+	)
+	fillTween:Play()
+	fillTween.Completed:Wait()
+
+	loadSub.Text = "تم التفعيل!"
+	task.wait(0.4)
+
+	-- نزول واجهة التحميل لأسفل وإخفاؤها
+	local slideDown = TweenService:Create(
+		loadingFrame,
+		TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{Position = UDim2.new(0.5, -130, 1.2, 0)}
+	)
+	slideDown:Play()
+	slideDown.Completed:Wait()
+	loadingFrame:Destroy()
+
+	-- صعود القائمة الرئيسية من تحت لفوق إلى مكانها
+	mainFrame.Visible = true
+	local mainSlideUp = TweenService:Create(
+		mainFrame,
+		TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+		{Position = UDim2.new(0.05, 0, 0.3, 0)}
+	)
+	mainSlideUp:Play()
+end)
+
+-- ==========================================
+-- 4. برمجة تكبير الرؤوس والتحكم
+-- ==========================================
+local function updateHeads()
+	for _, targetPlayer in ipairs(Players:GetPlayers()) do
+		if targetPlayer ~= localPlayer and targetPlayer.Character then
+			if not targetPlayer:HasAppearanceLoaded() then continue end
+			
+			local head = targetPlayer.Character:FindFirstChild("Head")
+			if head and head:IsA("BasePart") then
+				if not originalHeads[head] then
+					local mesh = head:FindFirstChildOfClass("SpecialMesh")
+					originalHeads[head] = {
+						Size = head.Size,
+						CanCollide = head.CanCollide,
+						Massless = head.Massless,
+						Transparency = head.Transparency,
+						Mesh = mesh,
+						MeshScale = mesh and mesh.Scale or nil
+					}
+				end
+				
+				local saved = originalHeads[head]
+				if isEnabled then
+					local newSize = Vector3.new(2, 2, 2) * currentScale
+					head.Size = newSize
+					head.CanCollide = false
+					head.Massless = true
+					head.Transparency = 0.7
+					if saved.Mesh and saved.Mesh.Parent then
+						saved.Mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
+					end
+				else
+					head.Size = saved.Size
+					head.CanCollide = saved.CanCollide
+					head.Massless = saved.Massless
+					head.Transparency = saved.Transparency
+					if saved.Mesh and saved.Mesh.Parent then
+						saved.Mesh.Scale = saved.MeshScale
+					end
+				end
+			end
+		end
+	end
+end
+
+Players.PlayerRemoving:Connect(function(plr)
+	if plr.Character then
+		local head = plr.Character:FindFirstChild("Head")
+		if head then originalHeads[head] = nil end
+	end
+end)
+
+RunService.Heartbeat:Connect(function()
+	if isEnabled then
+		updateHeads()
+	end
+end)
+
+toggleButton.MouseButton1Click:Connect(function()
+	isEnabled = not isEnabled
+	if isEnabled then
+		toggleButton.Text = "ريتش: مشغل"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(148, 0, 211)
+	else
+		toggleButton.Text = "ريتش: معطل"
+		toggleButton.BackgroundColor3 = Color3.fromRGB(75, 0, 130)
+		updateHeads()
+	end
+end)
+
+local dragging = false
+
+local function updateSlider(input)
+	local pos = math.clamp((input.Position.X - sliderBg.AbsolutePosition.X) / sliderBg.AbsoluteSize.X, 0, 1)
+	sliderFill.Size = UDim2.new(pos, 0, 1, 0)
+	
+	currentScale = math.floor(1 + (pos * 7) + 0.5)
+	sliderLabel.Text = "الحجم: " .. tostring(currentScale)
+end
+
+sliderBg.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = true
+		updateSlider(input)
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+	end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+		updateSlider(input)
+	end
+end)
