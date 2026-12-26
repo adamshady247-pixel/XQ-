@@ -1,0 +1,1490 @@
+-- Nova hub | language picker + crow intro + purple hub
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Ligh ting")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local Debris = game:GetService("Debris")
+local HttpService = game:GetService("HttpService")
+local lp = Players.LocalPlayer
+
+local PURPLE = Color3.fromRGB(139, 43, 226)
+local DEEP = Color3.fromRGB(32, 10, 64)
+local CARD_BG = Color3.fromRGB(34, 24, 54)
+local WHITE = Color3.fromRGB(245, 240, 255)
+local LANG = "en"
+local function L(en, ar) return LANG == "ar" and ar or en end
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props or {}) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+
+local function guiParent()
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
+	end
+	return lp:WaitForChild("PlayerGui")
+end
+
+-- 5x7 pixel letters used to build the name
+local FONT = {
+	N = { "10001", "11001", "10101", "10011", "10001", "10001", "10001" },
+	O = { "01110", "10001", "10001", "10001", "10001", "10001", "01110" },
+	V = { "10001", "10001", "10001", "10001", "10001", "01010", "00100" },
+	A = { "01110", "10001", "10001", "11111", "10001", "10001", "10001" },
+	H = { "10001", "10001", "10001", "11111", "10001", "10001", "10001" },
+	U = { "10001", "10001", "10001", "10001", "10001", "10001", "01110" },
+	B = { "11110", "10001", "10001", "11110", "10001", "10001", "11110" },
+}
+local NAME = "NOVA HUB"
+
+local gui = new("ScreenGui", {
+	Name = "NovaHub_Intro", IgnoreGuiInset = true, ResetOnSpawn = false,
+	DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, guiParent())
+
+local bg = new("Frame", {
+	Size = UDim2.fromScale(1, 1), BackgroundColor3 = DEEP, BorderSizePixel = 0,
+	Active = true, ClipsDescendants = true,
+}, gui)
+new("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(88, 28, 160), Color3.fromRGB(24, 8, 48)),
+	Rotation = 90,
+}, bg)
+
+local function label(parent, text, pos, size, ts)
+	return new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = size,
+		BackgroundTransparency = 1, Text = text, TextSize = ts,
+		Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextWrapped = true,
+	}, parent)
+end
+
+-- ===== language picker =====
+local picked = Instance.new("BindableEvent")
+local pick = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bg)
+label(pick, "Nova hub", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.8, 0.12), 44)
+label(pick, "Select language / اختر اللغة", UDim2.fromScale(0.5, 0.33), UDim2.fromScale(0.8, 0.08), 22)
+for i, opt in ipairs({ { "عربي🇸🇦", "ar" }, { "english 🇺🇲", "en" } }) do
+	local b = new("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48 + (i - 1) * 0.16),
+		Size = UDim2.new(0.5, 0, 0.12, 0), BackgroundColor3 = PURPLE,
+		Text = opt[1], TextSize = 28, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+		AutoButtonColor = true,
+	}, pick)
+	new("UICorner", { CornerRadius = UDim.new(0, 16) }, b)
+	new("UIStroke", { Color = PURPLE, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	b.Activated:Connect(function() picked:Fire(opt[2]) end)
+end
+LANG = picked.Event:Wait()
+picked:Destroy()
+pick:Destroy()
+
+-- ===== crows forming the name =====
+local black = Color3.fromRGB(12, 8, 18)
+local function makeCrow(parent, size)
+	local bird = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1, ZIndex = 5,
+	}, parent)
+	local body = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromScale(0.28, 0.46), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, body)
+	local head = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.28),
+		Size = UDim2.fromScale(0.18, 0.18), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, head)
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.19),
+		Size = UDim2.fromScale(0.06, 0.06), BackgroundColor3 = Color3.fromRGB(255, 190, 60),
+		BorderSizePixel = 0,
+	}, bird)
+	for _, side in ipairs({ -1, 1 }) do
+		local wing = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5 + side * 0.3, 0.45),
+			Size = UDim2.fromScale(0.5, 0.12), Rotation = side * 30,
+			BackgroundColor3 = black, BorderSizePixel = 0,
+		}, bird)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, wing)
+		local t = TweenService:Create(wing,
+			TweenInfo.new(0.18 + math.random() * 0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Rotation = -side * 30 })
+		t:Play()
+	end
+	return bird
+end
+
+local stage = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bg)
+local vp = bg.AbsoluteSize
+if vp.X < 10 then vp = Vector2.new(800, 400) end
+local cols = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	cols += (FONT[ch] and 5 or 2) + (i < #NAME and 1 or 0)
+end
+local cell = math.floor(math.min(vp.X * 0.92 / cols, vp.Y * 0.4 / 7))
+cell = math.max(cell, 10)
+local totalW, totalH = cols * cell, 7 * cell
+local x0, y0 = -totalW / 2, -totalH / 2 - cell
+
+local crows, finished = {}, false
+local cx = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	local glyph = FONT[ch]
+	if glyph then
+		for r = 1, 7 do
+			for c = 1, 5 do
+				if glyph[r]:sub(c, c) == "1" then
+					local tx = x0 + (cx + c - 0.5) * cell
+					local ty = y0 + (r - 0.5) * cell
+					local bird = makeCrow(stage, cell * 1.15)
+					local side = math.random(1, 4)
+					local sx = side == 1 and -vp.X * 0.7 or side == 2 and vp.X * 0.7 or (math.random() - 0.5) * vp.X * 1.4
+					local sy = side == 3 and -vp.Y * 0.7 or side == 4 and vp.Y * 0.7 or (math.random() - 0.5) * vp.Y * 1.4
+					bird.Position = UDim2.new(0.5, sx, 0.5, sy)
+					table.insert(crows, { bird = bird, tx = tx, ty = ty })
+				end
+			end
+		end
+		cx += 6
+	else
+		cx += 3
+	end
+end
+
+for _, c in ipairs(crows) do
+	task.delay(math.random() * 0.8, function()
+		if finished then return end
+		TweenService:Create(c.bird,
+			TweenInfo.new(1.6 + math.random() * 0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, c.tx, 0.5, c.ty) }):Play()
+	end)
+end
+
+local title = label(bg, "Nova hub", UDim2.new(0.5, 0, 0.5, totalH / 2 + cell * 2.2),
+	UDim2.fromScale(0.8, 0.1), 34)
+title.TextTransparency = 1
+task.delay(2.6, function()
+	TweenService:Create(title, TweenInfo.new(0.8), { TextTransparency = 0 }):Play()
+end)
+
+local skip = new("TextButton", {
+	AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16),
+	Size = UDim2.fromOffset(110, 42), BackgroundColor3 = PURPLE,
+	Text = L("Skip", "تخطي"), TextSize = 18, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+	ZIndex = 10,
+}, bg)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, skip)
+new("UIStroke", { Color = Color3.fromRGB(200, 150, 255), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, skip)
+local done = Instance.new("BindableEvent")
+skip.Activated:Connect(function() done:Fire() end)
+task.delay(6, function() done:Fire() end)
+done.Event:Wait()
+finished = true
+done:Destroy()
+
+-- crows fly away, then the screen fades out
+for _, c in ipairs(crows) do
+	local a = math.random() * math.pi * 2
+	TweenService:Create(c.bird, TweenInfo.new(1 + math.random() * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = UDim2.new(0.5, math.cos(a) * vp.X, 0.5, math.sin(a) * vp.Y) }):Play()
+end
+task.wait(0.9)
+TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+task.wait(0.55)
+gui:Destroy()
+
+-- ===== hub window =====
+local function loadWindUI()
+	for _, url in ipairs({
+		"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+		"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+	}) do
+		local ok, src = pcall(function() return game:HttpGet(url) end)
+		if ok and type(src) == "string" and #src > 100 then
+			local f = loadstring(src)
+			if f then
+				local ok2, lib = pcall(f)
+				if ok2 and type(lib) == "table" then return lib end
+			end
+		end
+	end
+end
+local WindUI = loadWindUI()
+if not WindUI then warn("Nova hub: could not load WindUI") return end
+
+WindUI.TransparencyValue = 0.3
+local Window = WindUI:CreateWindow({
+	Title = "Nova hub 👑", Icon = "crown", Author = "Nova",
+	Folder = "NovaHub", Size = UDim2.fromOffset(560, 420),
+	Theme = "Dark", Transparent = true, Resizable = false,
+})
+pcall(function()
+	Window:EditOpenButton({
+		Title = "Nova hub 👑", Icon = "crown", CornerRadius = UDim.new(0, 0), StrokeThickness = 2, Draggable = true,
+		Color = ColorSequence.new(Color3.fromRGB(139, 43, 226), Color3.fromRGB(76, 29, 149)),
+	})
+end)
+
+local function squareOpen()
+	pcall(function()
+		local b = Window.OpenButtonMain.Button
+		for _, d in ipairs(b:GetDescendants()) do
+			if d:IsA("UICorner") then d.CornerRadius = UDim.new(0, 0) end
+		end
+		local c = b:FindFirstChildOfClass("UICorner")
+		if c then c.CornerRadius = UDim.new(0, 0) end
+	end)
+end
+squareOpen()
+
+local function purpleBorders()
+	pcall(function()
+		local main = Window.UIElements.Main
+		for _, d in ipairs(main:GetDescendants()) do
+			if d:IsA("TextButton") or d:IsA("ImageButton") then
+				local holder = d
+				if d.Parent and d.Parent:IsA("Frame") and d.Parent ~= main and d.AbsoluteSize.X >= d.Parent.AbsoluteSize.X - 2 then
+					holder = d.Parent
+				end
+				local st = holder:FindFirstChildOfClass("UIStroke")
+				if not st then
+					st = Instance.new("UIStroke")
+					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+					st.Parent = holder
+				end
+				st.Color = PURPLE
+				st.Thickness = 2
+				st.Transparency = 0
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while Window and Window.UIElements and Window.UIElements.Main and Window.UIElements.Main.Parent do
+		purpleBorders()
+		squareOpen()
+		task.wait(1.5)
+	end
+end)
+
+local tab = Window:Tab({ Title = L("Main", "الرئيسية"), Icon = "sparkles" })
+tab:Paragraph({
+	Title = "Nova hub",
+	Desc = L("Welcome! Pick a feature below.", "أهلاً! اختر ميزة من الأسفل."),
+})
+
+local cam = workspace.CurrentCamera
+tab:Slider({
+	Title = L("Camera FOV", "مجال الرؤية"),
+	Desc = L("Changes camera field of view (50 to 120).", "يغير زاوية رؤية الكاميرا من 50 إلى 120."),
+	Value = { Min = 50, Max = 120, Default = cam and cam.FieldOfView or 70 },
+	Callback = function(v)
+		if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = v end
+	end,
+})
+
+local savedShadows, muted = Lighting.GlobalShadows, {}
+tab:Toggle({
+	Title = L("FPS boost", "رفع الفريمات"),
+	Desc = L("Turns off shadows and particles on your screen.", "يطفئ الظلال والجسيمات على شاشتك."),
+	Default = false,
+	Callback = function(on)
+		if on then
+			Lighting.GlobalShadows = false
+			for _, o in ipairs(workspace:GetDescendants()) do
+				if (o:IsA("ParticleEmitter") or o:IsA("Trail")) and o.Enabled then
+					o.Enabled = false
+					table.insert(muted, o)
+				end
+			end
+		else
+			Lighting.GlobalShadows = savedShadows
+			for _, o in ipairs(muted) do if o.Parent then o.Enabled = true end end
+			table.clear(muted)
+		end
+	end,
+})
+
+local light = Lighting.Brightness
+tab:Toggle({
+	Title = L("Bright view", "رؤية مضيئة"),
+	Desc = L("Raises lighting brightness for clearer visibility.", "يرفع إضاءة المشهد لتوضيح الرؤية."),
+	Default = false,
+	Callback = function(on)
+		Lighting.Brightness = on and 3 or light
+	end,
+})
+
+-- ===== bomb hub features + speed + anti-pass + anti-afk + jump limit + hitbox tab =====
+local EXTERNAL_HITBOX_URL = "https://plainraw.com/raw/64640f19df55"
+
+local BombState = {
+	autoChaseEnabled = false,
+	autoTrackEnabled = false,
+	espEnabled = false,
+	espColorName = "بنفسجي",
+	avoidBombEnabled = false,
+	avoidPausedBySelfBomb = false,
+	stickAboveEnabled = false,
+	antiAfkEnabled = false,
+	speedEnabled = false,
+	walkSpeed = 32,
+	savedWalkSpeed = 16,
+	savedAutoRotate = true,
+	targetMode = "أقرب لاعب",
+	spinSpeed = 8,
+	stickPower = 65,
+	jumpLimitEnabled = false,
+	maxJumps = 2,
+	jumpsUsed = 0,
+}
+
+local function extractNum(v, fallback)
+	if type(v) == "number" then return v end
+	if type(v) == "table" then
+		return tonumber(v.Value or v.Default or v[1]) or fallback
+	end
+	return tonumber(v) or fallback
+end
+
+local ARABIC_NUMBERS = {
+	["صفر"] = 0, ["واحد"] = 1, ["اثنان"] = 2, ["اثنين"] = 2, ["ثنين"] = 2,
+	["ثلاثة"] = 3, ["ثلاث"] = 3, ["اربعة"] = 4, ["أربعة"] = 4, ["اربع"] = 4, ["أربع"] = 4,
+	["خمسة"] = 5, ["خمس"] = 5, ["ستة"] = 6, ["ست"] = 6, ["سبعة"] = 7, ["سبع"] = 7,
+	["ثمانية"] = 8, ["ثمان"] = 8, ["تسعة"] = 9, ["تسع"] = 9, ["عشرة"] = 10, ["عشر"] = 10,
+}
+
+local function parseJumpCount(raw)
+	if type(raw) == "number" then return math.max(1, math.floor(raw)) end
+	local s = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local num = tonumber(s)
+	if num then return math.max(1, math.floor(num)) end
+	local normalized = s:gsub("[ًٌٍَُِّْ]", "")
+	if ARABIC_NUMBERS[normalized] then return math.max(1, ARABIC_NUMBERS[normalized]) end
+	return 2
+end
+
+local ESP_COLORS = {
+	["أزرق"] = Color3.fromRGB(50, 140, 255),
+	["أحمر"] = Color3.fromRGB(255, 65, 85),
+	["بنفسجي"] = Color3.fromRGB(165, 85, 255),
+	["أخضر"] = Color3.fromRGB(60, 235, 120),
+	["أصفر"] = Color3.fromRGB(255, 220, 60),
+	["سماوي"] = Color3.fromRGB(60, 235, 255),
+	["برتقالي"] = Color3.fromRGB(255, 145, 50),
+	["أبيض"] = Color3.fromRGB(255, 255, 255),
+}
+
+local function getRoot(plr)
+	local char = plr and plr.Character
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum(plr)
+	local char = plr and plr.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function applyWalkSpeed(hum, speed)
+	if not hum then return end
+	pcall(function() hum.WalkSpeed = speed end)
+end
+
+-- تعطيل الأنميشن بالكامل لـ R6 و R15
+local animBlockConn
+local function setRigAnimationsDisabled(disabled)
+	local char = lp.Character
+	local hum = getHum(lp)
+	if not char or not hum then return end
+
+	local animate = char:FindFirstChild("Animate")
+	if animate then
+		pcall(function() animate.Disabled = disabled end)
+		if animate:IsA("LocalScript") then
+			pcall(function() animate.Enabled = not disabled end)
+		end
+	end
+
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			if disabled then
+				pcall(function() track:Stop(0) end)
+			end
+		end
+		if disabled and not animBlockConn then
+			animBlockConn = animator.AnimationPlayed:Connect(function(track)
+				if BombState.avoidBombEnabled and not BombState.avoidPausedBySelfBomb then
+					pcall(function() track:Stop(0) end)
+				end
+			end)
+		elseif not disabled and animBlockConn then
+			animBlockConn:Disconnect()
+			animBlockConn = nil
+		end
+	end
+
+	if disabled then
+		for _, desc in ipairs(char:GetDescendants()) do
+			if desc:IsA("AnimationController") then
+				local subAnimator = desc:FindFirstChildOfClass("Animator")
+				if subAnimator then
+					for _, t in ipairs(subAnimator:GetPlayingAnimationTracks()) do
+						pcall(function() t:Stop(0) end)
+					end
+				end
+			end
+		end
+	end
+end
+
+local speedPropConn
+local function bindSpeedGuard(char)
+	if speedPropConn then speedPropConn:Disconnect() speedPropConn = nil end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	if BombState.speedEnabled then
+		applyWalkSpeed(hum, BombState.walkSpeed)
+	end
+	if BombState.avoidBombEnabled and not BombState.avoidPausedBySelfBomb then
+		setRigAnimationsDisabled(true)
+	end
+	speedPropConn = hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+		if BombState.speedEnabled and hum.WalkSpeed ~= BombState.walkSpeed then
+			applyWalkSpeed(hum, BombState.walkSpeed)
+		end
+	end)
+end
+if lp.Character then task.spawn(bindSpeedGuard, lp.Character) end
+lp.CharacterAdded:Connect(bindSpeedGuard)
+
+local function isBombName(name)
+	local n = string.lower(tostring(name or ""))
+	return n == "bomb" or n == "time bomb" or n == "timebomb" or string.find(n, "bomb", 1, true) ~= nil
+end
+
+local function hasBombTool(plr)
+	if not plr then return false end
+	local bp = plr:FindFirstChildOfClass("Backpack")
+	if bp then
+		for _, item in ipairs(bp:GetChildren()) do
+			if item:IsA("Tool") and isBombName(item.Name) then return true end
+		end
+	end
+	local char = plr.Character
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") and isBombName(item.Name) then return true end
+		end
+	end
+	return false
+end
+
+local function getNearestPlayer()
+	local myRoot = getRoot(lp)
+	if not myRoot then return nil end
+	local best, bestDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local r = getRoot(plr)
+			local h = getHum(plr)
+			if r and h and h.Health > 0 then
+				local d = (r.Position - myRoot.Position).Magnitude
+				if d < bestDist then
+					bestDist = d
+					best = plr
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function getSelectedTarget()
+	if BombState.targetMode == "أقرب لاعب" then return getNearestPlayer() end
+	local plr = Players:FindFirstChild(BombState.targetMode)
+	if plr and plr ~= lp then
+		local h = getHum(plr)
+		if h and h.Health > 0 then return plr end
+	end
+	return getNearestPlayer()
+end
+
+local function getPlayerNames()
+	local list = { "أقرب لاعب" }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then table.insert(list, plr.Name) end
+	end
+	return list
+end
+
+local floatingGui = new("ScreenGui", {
+	Name = "NovaBomb_Floating", ResetOnSpawn = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, guiParent())
+
+local function createFloatingToggle(titleText, yOffset, getter, setter)
+	local btn = new("TextButton", {
+		Size = UDim2.fromOffset(145, 42),
+		Position = UDim2.new(0.5, -72, 0.16 + yOffset, 0),
+		BackgroundColor3 = CARD_BG, TextColor3 = WHITE,
+		Font = Enum.Font.GothamBold, TextSize = 14,
+		Active = true, Draggable = true, Visible = false,
+	}, floatingGui)
+	new("UICorner", { CornerRadius = UDim.new(0, 10) }, btn)
+	new("UIStroke", { Color = PURPLE, Thickness = 1.6 }, btn)
+
+	local function refreshText()
+		local active = getter()
+		btn.Text = titleText .. ": " .. (active and "مشغل" or "معطل")
+		btn.BackgroundColor3 = active and PURPLE or CARD_BG
+	end
+	refreshText()
+	btn.MouseButton1Click:Connect(function()
+		setter(not getter())
+		refreshText()
+	end)
+	return btn, refreshText
+end
+
+local autoBtn, refreshAutoBtn = createFloatingToggle(
+	"اوتو", 0,
+	function() return BombState.autoChaseEnabled end,
+	function(v) BombState.autoChaseEnabled = v end
+)
+local autoTrackBtn, refreshAutoTrackBtn = createFloatingToggle(
+	"اوتو تراك", 0.08,
+	function() return BombState.autoTrackEnabled end,
+	function(v) BombState.autoTrackEnabled = v end
+)
+
+local espObjects = {}
+local function clearESP()
+	for obj, pack in pairs(espObjects) do
+		pcall(function()
+			if pack.highlight then pack.highlight:Destroy() end
+			if pack.billboard then pack.billboard:Destroy() end
+		end)
+		espObjects[obj] = nil
+	end
+end
+
+local function syncBombESP()
+	if not BombState.espEnabled then clearESP() return end
+	local color = ESP_COLORS[BombState.espColorName] or PURPLE
+	local activeSet = {}
+	for _, inst in ipairs(Workspace:GetDescendants()) do
+		if inst:IsA("Tool") and isBombName(inst.Name) then
+			local handle = inst:FindFirstChild("Handle") or inst:FindFirstChildWhichIsA("BasePart")
+			if handle then
+				activeSet[inst] = true
+				if not espObjects[inst] then
+					local hl = new("Highlight", {
+						Name = "BombESP_HL", Adornee = inst, FillColor = color,
+						OutlineColor = color, FillTransparency = 0.45, OutlineTransparency = 0,
+					}, floatingGui)
+					local bb = new("BillboardGui", {
+						Name = "BombESP_BB", Adornee = handle, Size = UDim2.fromOffset(120, 28),
+						StudsOffset = Vector3.new(0, 2.5, 0), AlwaysOnTop = true,
+					}, floatingGui)
+					local lbl = new("TextLabel", {
+						Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+						Font = Enum.Font.GothamBold, TextSize = 13, TextStrokeTransparency = 0.2,
+						TextColor3 = color, Text = inst.Name,
+					}, bb)
+					espObjects[inst] = { highlight = hl, billboard = bb, label = lbl }
+				else
+					espObjects[inst].highlight.FillColor = color
+					espObjects[inst].highlight.OutlineColor = color
+					espObjects[inst].label.TextColor3 = color
+				end
+			end
+		end
+	end
+	for inst, pack in pairs(espObjects) do
+		if not activeSet[inst] or not inst.Parent then
+			espObjects[inst] = nil
+			pcall(function()
+				if pack.highlight then pack.highlight:Destroy() end
+				if pack.billboard then pack.billboard:Destroy() end
+			end)
+		end
+	end
+end
+
+local FeaturesTab = Window:Tab({ Title = "مميزات ✨", Icon = "sparkles" })
+
+FeaturesTab:Paragraph({
+	Title = "تحذير",
+	Desc = "كل هذا ممكن يسبب لك طرد نهائيا من الماب.",
+})
+
+local TargetDropdown = FeaturesTab:Dropdown({
+	Title = "اختيار اللاعب",
+	Desc = "يحدد الهدف الذي يلاحقه الأوتو أو تلتصق فوقه.",
+	Values = getPlayerNames(),
+	Value = "أقرب لاعب",
+	Callback = function(v)
+		BombState.targetMode = type(v) == "table" and (v.Title or v[1]) or v
+	end,
+})
+
+FeaturesTab:Button({
+	Title = "تحديث اللاعبين",
+	Desc = "يعيد تحديث قائمة اللاعبين الموجودين داخل السيرفر.",
+	Callback = function()
+		pcall(function() TargetDropdown:Refresh(getPlayerNames()) end)
+	end,
+})
+
+FeaturesTab:Toggle({
+	Title = "اوتو",
+	Desc = "يظهر زر عائم يفرض تحكم الأوتو الكامل في مكان واتجاه شخصيتك نحو الهدف.",
+	Default = false,
+	Callback = function(Value)
+		autoBtn.Visible = Value
+		if not Value then
+			BombState.autoChaseEnabled = false
+			local hum = getHum(lp)
+			if hum then hum.AutoRotate = BombState.savedAutoRotate end
+		else
+			local hum = getHum(lp)
+			if hum then
+				BombState.savedAutoRotate = hum.AutoRotate
+				hum.AutoRotate = false
+			end
+		end
+		refreshAutoBtn()
+	end,
+})
+
+FeaturesTab:Toggle({
+	Title = "اوتو تراك",
+	Desc = "يظهر زر عائم يلف شخصيتك بسرعة في مكانها دون طيران أو دوران حول الخصم.",
+	Default = false,
+	Callback = function(Value)
+		autoTrackBtn.Visible = Value
+		if not Value then BombState.autoTrackEnabled = false end
+		refreshAutoTrackBtn()
+	end,
+})
+
+FeaturesTab:Slider({
+	Title = "سرعة اللف",
+	Desc = "يتحكم بسرعة دوران شخصيتك في مكانها أثناء تفعيل اوتو تراك.",
+	Value = { Min = 1, Max = 30, Default = 8 },
+	Callback = function(Value) BombState.spinSpeed = extractNum(Value, 8) end,
+})
+
+FeaturesTab:Slider({
+	Title = "قوة الالتصاق",
+	Desc = "يحدد قرب وسرعة تحكم الأوتو بالهدف أثناء المطاردة.",
+	Value = { Min = 10, Max = 150, Default = 65 },
+	Callback = function(Value) BombState.stickPower = extractNum(Value, 65) end,
+})
+
+FeaturesTab:Toggle({
+	Title = "ESP للقنبلة",
+	Desc = "يبرز القنابل في الخريطة بتوهج واسم لتسهيل رؤيتها.",
+	Default = false,
+	Callback = function(Value)
+		BombState.espEnabled = Value
+		syncBombESP()
+	end,
+})
+
+FeaturesTab:Dropdown({
+	Title = "لون ESP",
+	Desc = "يغير لون تمييز القنابل على الشاشة.",
+	Values = { "أزرق", "أحمر", "بنفسجي", "أخضر", "أصفر", "سماوي", "برتقالي", "أبيض" },
+	Value = "بنفسجي",
+	Callback = function(v)
+		BombState.espColorName = type(v) == "table" and (v.Title or v[1]) or v
+		syncBombESP()
+	end,
+})
+
+FeaturesTab:Toggle({
+	Title = "تفادي القنبلة",
+	Desc = "يعطل أنميشن R6 و R15 ويجري في الأماكن الخالية، ويتوقف مؤقتاً إذا صارت معك Bomb أو Time Bomb.",
+	Default = false,
+	Callback = function(Value)
+		BombState.avoidBombEnabled = Value
+		BombState.avoidPausedBySelfBomb = false
+		local hum = getHum(lp)
+		if Value then
+			if hum then BombState.savedWalkSpeed = hum.WalkSpeed > 0 and hum.WalkSpeed or 16 end
+			if not hasBombTool(lp) then
+				setRigAnimationsDisabled(true)
+				if hum then applyWalkSpeed(hum, math.max(BombState.walkSpeed, 65)) end
+			else
+				BombState.avoidPausedBySelfBomb = true
+				setRigAnimationsDisabled(false)
+			end
+		else
+			setRigAnimationsDisabled(false)
+			if hum and not BombState.speedEnabled then
+				applyWalkSpeed(hum, BombState.savedWalkSpeed)
+			end
+		end
+	end,
+})
+
+FeaturesTab:Toggle({
+	Title = "التصاق فوق الخصم",
+	Desc = "يثبت موقعك مباشرة فوق الخصم المحدد مع توجيه النظر إليه.",
+	Default = false,
+	Callback = function(Value) BombState.stickAboveEnabled = Value end,
+})
+
+FeaturesTab:Toggle({
+	Title = "منع الطرد بسبب الخمول",
+	Desc = "يمنع فصل الاتصال أو الطرد بسبب عدم الحركة لفترة طويلة.",
+	Default = false,
+	Callback = function(Value) BombState.antiAfkEnabled = Value end,
+})
+
+lp.Idled:Connect(function()
+	if not BombState.antiAfkEnabled then return end
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.new())
+	end)
+end)
+
+local SpeedSection = FeaturesTab:Section({ Title = "السرعة" })
+SpeedSection:Toggle({
+	Title = "تفعيل السرعة",
+	Desc = "يفعل سرعة الحركة المحددة ويحاول تعويضها إذا قيدها الماب.",
+	Default = false,
+	Callback = function(Value)
+		BombState.speedEnabled = Value
+		local hum = getHum(lp)
+		if Value then
+			if hum then
+				BombState.savedWalkSpeed = hum.WalkSpeed > 0 and hum.WalkSpeed or 16
+				applyWalkSpeed(hum, BombState.walkSpeed)
+			end
+		else
+			if hum and not BombState.avoidBombEnabled then applyWalkSpeed(hum, BombState.savedWalkSpeed) end
+		end
+	end,
+})
+SpeedSection:Slider({
+	Title = "مقدار السرعة",
+	Desc = "يضبط سرعة المشي عبر شريط التمرير من 16 إلى 150.",
+	Value = { Min = 16, Max = 150, Default = 32 },
+	Callback = function(Value)
+		BombState.walkSpeed = math.max(1, extractNum(Value, 32))
+		if BombState.speedEnabled then applyWalkSpeed(getHum(lp), BombState.walkSpeed) end
+	end,
+})
+SpeedSection:Input({
+	Title = "سرعة يدوية",
+	Desc = "يكتب رقماً مخصصاً للسرعة بدل الاعتماد على الشريط.",
+	Value = "32",
+	Placeholder = "مثال: 60",
+	Callback = function(Value)
+		BombState.walkSpeed = math.max(1, extractNum(Value, 32))
+		if BombState.speedEnabled then applyWalkSpeed(getHum(lp), BombState.walkSpeed) end
+	end,
+})
+
+local JumpSection = FeaturesTab:Section({ Title = "القفز" })
+JumpSection:Toggle({
+	Title = "القفز مرتين",
+	Desc = "يحدد أقصى عدد قفزات مسموح قبل الهبوط حسب الرقم المكتوب.",
+	Default = false,
+	Callback = function(Value)
+		BombState.jumpLimitEnabled = Value
+		BombState.jumpsUsed = 0
+		local hum = getHum(lp)
+		if hum then hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end
+	end,
+})
+JumpSection:Input({
+	Title = "عدد القفزات",
+	Desc = "يقبل أرقاماً أو كلمات عربية مثل (2 أو أربعة) لتحديد القفزات.",
+	Value = "2",
+	Placeholder = "2 أو أربعة",
+	Callback = function(Value)
+		BombState.maxJumps = parseJumpCount(Value)
+		BombState.jumpsUsed = 0
+	end,
+})
+
+local jumpConn, stateConn
+local function bindJumpLimiter(char)
+	if jumpConn then jumpConn:Disconnect() jumpConn = nil end
+	if stateConn then stateConn:Disconnect() stateConn = nil end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	BombState.jumpsUsed = 0
+
+	stateConn = hum.StateChanged:Connect(function(_, newState)
+		if newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Seated then
+			BombState.jumpsUsed = 0
+			if BombState.jumpLimitEnabled then
+				hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+			end
+		end
+	end)
+
+	jumpConn = UserInputService.JumpRequest:Connect(function()
+		if not BombState.jumpLimitEnabled then return end
+		local root = getRoot(lp)
+		if not root then return end
+		if BombState.jumpsUsed == 0 then
+			BombState.jumpsUsed = 1
+		elseif BombState.jumpsUsed < BombState.maxJumps then
+			BombState.jumpsUsed += 1
+			local boost = hum.UseJumpPower and math.max(hum.JumpPower, 50) or 50
+			root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, boost, root.AssemblyLinearVelocity.Z)
+		else
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+	end)
+end
+
+if lp.Character then bindJumpLimiter(lp.Character) end
+lp.CharacterAdded:Connect(bindJumpLimiter)
+
+local HitboxTab = Window:Tab({ Title = "هيت بوكس", Icon = "box" })
+HitboxTab:Button({
+	Title = "تفعيل سكربت هيت بوكس",
+	Desc = "يشغل سكربت الهيت بوكس الخارجي مباشرة عند الضغط.",
+	Callback = function()
+		local ok, err = pcall(function()
+			loadstring(game:HttpGet(EXTERNAL_HITBOX_URL))()
+		end)
+		if ok then
+			pcall(function()
+				WindUI:Notify({ Title = "Nova hub", Content = L("Hitbox loaded", "تم تشغيل الهيت بوكس"), Duration = 2 })
+			end)
+		else
+			warn("Nova hub hitbox error:", err)
+			pcall(function()
+				WindUI:Notify({ Title = "Nova hub", Content = L("Hitbox failed", "فشل تشغيل الهيت بوكس"), Duration = 3 })
+			end)
+		end
+	end,
+})
+
+-- ===== skins changer tab (single button) =====
+local novaSkinsOpened = false
+local function openNovaSkinsEditor()
+	local parent = guiParent()
+	local existing = parent:FindFirstChild("NovaSkins")
+	if existing then
+		local mainFrame = existing:FindFirstChildWhichIsA("Frame")
+		if mainFrame then mainFrame.Visible = true end
+		return
+	end
+	if novaSkinsOpened then return end
+	novaSkinsOpened = true
+
+	-- Nova Skins | plain purple UI, Arab creators (real usernames + profile picture)
+	local SKIN_PURPLE = Color3.fromRGB(139, 43, 226)
+	local SKIN_DARK = Color3.fromRGB(26, 10, 48)
+	local SKIN_MID = Color3.fromRGB(48, 20, 86)
+	local SKIN_WHITE = Color3.fromRGB(245, 240, 255)
+
+	local function sStroke(o, th)
+		new("UIStroke", { Color = SKIN_PURPLE, Thickness = th or 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+	end
+	local function sRound(o, r) new("UICorner", { CornerRadius = UDim.new(0, r or 10) }, o) end
+
+	local USERS = { "FF_071", "7zhex", "7zhel", "shayq_SAQ", "Celestial_UuU" }
+	local FILE = "NovaSkins.json"
+	pcall(function()
+		if isfile and isfile(FILE) then
+			local d = HttpService:JSONDecode(readfile(FILE))
+			if type(d) == "table" then
+				for _, u in ipairs(d) do
+					if type(u) == "string" then
+						local dup = false
+						for _, x in ipairs(USERS) do if x:lower() == u:lower() then dup = true end end
+						if not dup then table.insert(USERS, u) end
+					end
+				end
+			end
+		end
+	end)
+	local function save()
+		pcall(function() if writefile then writefile(FILE, HttpService:JSONEncode(USERS)) end end)
+	end
+
+	local sGui = new("ScreenGui", { Name = "NovaSkins", ResetOnSpawn = false, DisplayOrder = 500 }, parent)
+
+	local toast = new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(300, 36),
+		BackgroundColor3 = SKIN_DARK, TextColor3 = SKIN_WHITE, Font = Enum.Font.GothamBold, TextSize = 15,
+		Visible = false, ZIndex = 50,
+	}, sGui)
+	sRound(toast); sStroke(toast)
+	local toastId = 0
+	local function notify(t)
+		toastId += 1
+		local id = toastId
+		toast.Text = t
+		toast.Visible = true
+		task.delay(2.5, function() if id == toastId then toast.Visible = false end end)
+	end
+
+	local main = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(340, 430),
+		BackgroundColor3 = SKIN_DARK, BorderSizePixel = 0, Active = true,
+	}, sGui)
+	sRound(main, 14); sStroke(main, 3)
+
+	local top = new("Frame", { Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = SKIN_PURPLE, BorderSizePixel = 0 }, main)
+	sRound(top, 14)
+	new("TextLabel", {
+		Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(14, 0), BackgroundTransparency = 1,
+		Text = "Nova Skins 👑", Font = Enum.Font.GothamBold, TextSize = 20, TextColor3 = SKIN_WHITE,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, top)
+	local close = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(32, 32),
+		BackgroundColor3 = SKIN_DARK, Text = "X", Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = SKIN_WHITE,
+	}, top)
+	sRound(close, 8)
+
+	local openBtn = new("TextButton", {
+		Position = UDim2.new(0, 14, 0.5, -26), Size = UDim2.fromOffset(52, 52), BackgroundColor3 = SKIN_PURPLE,
+		Text = "👑", TextSize = 26, Font = Enum.Font.GothamBold, TextColor3 = SKIN_WHITE, Visible = false,
+		Active = true, Draggable = true,
+	}, sGui)
+	sStroke(openBtn, 2)
+	close.Activated:Connect(function() main.Visible = false; openBtn.Visible = true end)
+	openBtn.Activated:Connect(function() main.Visible = true; openBtn.Visible = false end)
+
+	do
+		local dragging, startPos, startUI
+		top.InputBegan:Connect(function(i)
+			if i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseButton1 then
+				dragging, startPos, startUI = true, i.Position, main.Position
+				i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
+			end
+		end)
+		UserInputService.InputChanged:Connect(function(i)
+			if dragging and (i.UserInputType == Enum.UserInputType.Touch or i.UserInputType == Enum.UserInputType.MouseMovement) then
+				local d = i.Position - startPos
+				main.Position = UDim2.new(startUI.X.Scale, startUI.X.Offset + d.X, startUI.Y.Scale, startUI.Y.Offset + d.Y)
+			end
+		end)
+	end
+
+	local S = { keep = false, current = nil }
+	local function manualLook(id)
+		local char = lp.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not hum then return false, "no character" end
+		local ok, model = pcall(function() return Players:GetCharacterAppearanceAsync(id) end)
+		if not ok or not model then return false, tostring(model) end
+		for _, c in ipairs(char:GetChildren()) do
+			if c:IsA("Accessory") or c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic")
+				or c:IsA("BodyColors") or c:IsA("CharacterMesh") then
+				c:Destroy()
+			end
+		end
+		local head = char:FindFirstChild("Head")
+		for _, c in ipairs(model:GetChildren()) do
+			if c:IsA("Accessory") then
+				pcall(function() hum:AddAccessory(c) end)
+			elseif c:IsA("Shirt") or c:IsA("Pants") or c:IsA("ShirtGraphic") or c:IsA("BodyColors") or c:IsA("CharacterMesh") then
+				c.Parent = char
+			elseif c:IsA("BasePart") and c.Name == "Head" and head then
+				local face = c:FindFirstChildOfClass("Decal")
+				if face then
+					local old = head:FindFirstChildOfClass("Decal")
+					if old then old:Destroy() end
+					face.Parent = head
+				end
+			end
+		end
+		return true
+	end
+
+	local function applyLook(userId)
+		local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+		if not hum then notify("الشخصية غير موجودة") return false end
+		local ok1, err1 = pcall(function()
+			local desc = Players:GetHumanoidDescriptionFromUserId(userId)
+			hum:ApplyDescription(desc)
+		end)
+		if ok1 then return true end
+		local ok2, err2 = manualLook(userId)
+		if ok2 then return true end
+		notify("فشل: " .. tostring(err2 or err1):sub(1, 60))
+		warn("[Nova Skins] method1:", err1, "method2:", err2)
+		return false
+	end
+	local idCache = {}
+	local function userId(name)
+		if idCache[name] then return idCache[name] end
+		local ok, id = pcall(function() return Players:GetUserIdFromNameAsync(name) end)
+		if ok and id then idCache[name] = id return id end
+	end
+	lp.CharacterAdded:Connect(function()
+		if S.keep and S.current then task.wait(1.5) applyLook(S.current) end
+	end)
+
+	local list = new("ScrollingFrame", {
+		Position = UDim2.fromOffset(10, 54), Size = UDim2.new(1, -20, 1, -190), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = SKIN_PURPLE, CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, main)
+	new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+
+	local function addRow(name)
+		local row = new("Frame", { Size = UDim2.new(1, -6, 0, 64), BackgroundColor3 = SKIN_MID, BorderSizePixel = 0 }, list)
+		sRound(row); sStroke(row)
+		local pic = new("ImageLabel", {
+			Position = UDim2.fromOffset(8, 8), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = SKIN_DARK, BorderSizePixel = 0,
+		}, row)
+		sRound(pic, 24); sStroke(pic, 2)
+		local nameLbl = new("TextLabel", {
+			Position = UDim2.fromOffset(66, 0), Size = UDim2.new(1, -150, 1, 0), BackgroundTransparency = 1,
+			Text = "@" .. name, Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = SKIN_WHITE,
+			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, row)
+		local go = new("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(68, 36),
+			BackgroundColor3 = SKIN_PURPLE, Text = "تحويل", Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = SKIN_WHITE,
+		}, row)
+		sRound(go, 8); sStroke(go, 2)
+		task.spawn(function()
+			local id = userId(name)
+			if id then pic.Image = "rbxthumb://type=AvatarHeadShot&id=" .. id .. "&w=150&h=150" end
+			if id then
+				local ok, real = pcall(function() return Players:GetNameFromUserIdAsync(id) end)
+				if ok and real then nameLbl.Text = "@" .. real end
+			end
+		end)
+		go.Activated:Connect(function()
+			task.spawn(function()
+				local id = userId(name)
+				if not id then notify("المستخدم غير موجود") return end
+				if applyLook(id) then S.current = id notify("صرت تشبه @" .. name) end
+			end)
+		end)
+	end
+	for _, u in ipairs(USERS) do addRow(u) end
+
+	local function btn(text, x, y, w, parent)
+		local b = new("TextButton", {
+			Position = UDim2.new(0, x, 1, y), Size = UDim2.new(0, w, 0, 34), BackgroundColor3 = SKIN_PURPLE, Text = text,
+			Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = SKIN_WHITE,
+		}, parent or main)
+		sRound(b, 8); sStroke(b, 2)
+		return b
+	end
+	local back = btn("رجوع لمظهري", 10, -128, 150)
+	back.Activated:Connect(function()
+		S.current = nil
+		if applyLook(lp.UserId) then notify("رجعت لمظهرك") end
+	end)
+	local keep = btn("الإبقاء بعد الموت: لا", 170, -128, 160)
+	keep.BackgroundColor3 = SKIN_MID
+	keep.Activated:Connect(function()
+		S.keep = not S.keep
+		keep.Text = "الإبقاء بعد الموت: " .. (S.keep and "نعم" or "لا")
+		keep.BackgroundColor3 = S.keep and SKIN_PURPLE or SKIN_MID
+	end)
+
+	local box = new("TextBox", {
+		Position = UDim2.new(0, 10, 1, -84), Size = UDim2.new(1, -100, 0, 34), BackgroundColor3 = SKIN_MID,
+		Text = "", PlaceholderText = "اسم المستخدم في روبلوكس", PlaceholderColor3 = Color3.fromRGB(170, 150, 200),
+		Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = SKIN_WHITE, ClearTextOnFocus = false,
+	}, main)
+	sRound(box, 8); sStroke(box, 2)
+	local add = btn("إضافة", 0, -84, 70)
+	add.Position = UDim2.new(1, -80, 1, -84)
+	add.Activated:Connect(function()
+		local name = box.Text:gsub("^@", ""):gsub("%s", "")
+		if name == "" then notify("اكتب اسم المستخدم") return end
+		for _, x in ipairs(USERS) do if x:lower() == name:lower() then notify("موجود بالفعل") return end end
+		task.spawn(function()
+			if not userId(name) then notify("المستخدم غير موجود") return end
+			table.insert(USERS, name)
+			save()
+			addRow(name)
+			box.Text = ""
+			notify("تمت إضافة @" .. name)
+		end)
+	end)
+
+	new("TextLabel", {
+		Position = UDim2.new(0, 10, 1, -40), Size = UDim2.new(1, -20, 0, 32), BackgroundTransparency = 1,
+		Text = "المظهر يظهر على شاشتك فقط", Font = Enum.Font.Gotham, TextSize = 13,
+		TextColor3 = Color3.fromRGB(190, 165, 225),
+	}, main)
+end
+
+local SkinsTab = Window:Tab({ Title = L("Skins", "مغير السكنات"), Icon = "shirt" })
+SkinsTab:Button({
+	Title = L("Open skin editor", "افتح محرر مغير السكنات"),
+	Desc = L("Opens the Nova Skins window to copy avatars and save usernames.", "يفتح نافذة Nova Skins لتحويل المظهر وحفظ أسماء اللاعبين."),
+	Callback = function()
+		openNovaSkinsEditor()
+	end,
+})
+
+-- ===== death effects tab =====
+local FXF = new("Folder", { Name = "NovaHub_FX" }, workspace)
+local V3, RGB = Vector3.new, Color3.fromRGB
+local function rnd(a, b) return a + math.random() * (b - a) end
+local function rcol() return Color3.fromHSV(math.random(), 0.85, 1) end
+
+local function part(pos, size, color, shape, anchored)
+	return new("Part", {
+		Size = size, Color = color, Material = Enum.Material.Neon,
+		Shape = shape or Enum.PartType.Block, Anchored = anchored ~= false, CanCollide = false,
+		CanQuery = false, CanTouch = false, Position = pos,
+	}, FXF)
+end
+local function burst(pos, n, mk, speed, life)
+	for _ = 1, n do
+		local b = mk()
+		b.Anchored = false
+		b.Position = pos + V3(rnd(-1, 1), rnd(0, 2), rnd(-1, 1))
+		b.AssemblyLinearVelocity = V3(rnd(-speed, speed), rnd(speed * 0.4, speed * 1.2), rnd(-speed, speed))
+		b.AssemblyAngularVelocity = V3(rnd(-8, 8), rnd(-8, 8), rnd(-8, 8))
+		Debris:AddItem(b, life or 3)
+	end
+end
+local function emoji(pos, text, size, rise, life, spread)
+	local p = part(pos + V3(rnd(-(spread or 0), spread or 0), 0, rnd(-(spread or 0), spread or 0)), V3(0.2, 0.2, 0.2), WHITE)
+	p.Transparency = 1
+	local bb = new("BillboardGui", { Size = UDim2.fromOffset(size, size), AlwaysOnTop = true }, p)
+	local l = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = text, TextScaled = true, Font = Enum.Font.GothamBold }, bb)
+	TweenService:Create(p, TweenInfo.new(life, Enum.EasingStyle.Sine), { Position = p.Position + V3(0, rise, 0) }):Play()
+	TweenService:Create(l, TweenInfo.new(life), { TextTransparency = 1 }):Play()
+	Debris:AddItem(p, life + 0.2)
+end
+local function grow(pos, color, from, to, t, shape)
+	local p = part(pos, V3(from, from, from), color, shape or Enum.PartType.Ball)
+	p.Transparency = 0.2
+	TweenService:Create(p, TweenInfo.new(t), { Size = V3(to, to, to), Transparency = 1 }):Play()
+	Debris:AddItem(p, t + 0.1)
+	return p
+end
+
+local EFFECTS = {
+	{ "confetti", "Confetti", "كونفيتي", "Scatters colorful confetti where a player dies.", "ينثر قصاصات ملونة مكان موت اللاعب.", function(pos)
+		burst(pos, 45, function() return part(pos, V3(0.5, 0.15, 0.8), rcol()) end, 35, 3.5)
+	end },
+	{ "fire", "Fire burst", "انفجار نار", "Triggers a fire ring and flame burst at the death spot.", "يظهر كرة نار وشعلة مكان موت اللاعب.", function(pos)
+		grow(pos, RGB(255, 120, 30), 2, 22, 0.6)
+		local a = part(pos, V3(1, 1, 1), WHITE); a.Transparency = 1
+		new("Fire", { Size = 10, Heat = 12 }, a); Debris:AddItem(a, 2)
+	end },
+	{ "lightning", "Lightning", "صاعقة", "Drops a glowing lightning bolt and flash on death.", "يسقط عمود صاعقة مضيء مع ومضة عند الموت.", function(pos)
+		local bolt = part(pos + V3(0, 40, 0), V3(0.6, 80, 0.6), RGB(190, 220, 255))
+		TweenService:Create(bolt, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+		Debris:AddItem(bolt, 0.6)
+		grow(pos, RGB(200, 230, 255), 2, 14, 0.4)
+	end },
+	{ "ghost", "Ghost", "شبح", "Rises a floating ghost emoji where the player dies.", "يرفع رمز شبح متحرك مكان موت اللاعب.", function(pos) emoji(pos + V3(0, 3, 0), "👻", 90, 18, 2.5) end },
+	{ "skull", "Skull", "جمجمة", "Shows a rising skull emoji at the death location.", "يعرض رمز جمجمة يتصاعد عند نقطة الموت.", function(pos) emoji(pos + V3(0, 3, 0), "💀", 100, 14, 2.2) end },
+	{ "hearts", "Hearts", "قلوب", "Releases multiple floating heart emojis upward.", "يطلق عدة قلوب ملونة تتصاعد للأعلى.", function(pos)
+		for i = 1, 8 do task.delay(i * 0.08, function() emoji(pos + V3(0, 2, 0), "❤️", 50, rnd(10, 18), 2, 2.5) end) end
+	end },
+	{ "stars", "Stars", "نجوم", "Scatters rising star emojis around the spot.", "ينثر نجوماً متصاعدة حول مكان الموت.", function(pos)
+		for _ = 1, 10 do emoji(pos + V3(0, 3, 0), "⭐", 45, rnd(8, 16), 2, 3) end
+	end },
+	{ "coins", "Coins", "عملات", "Bursts golden coin-shaped parts outward.", "يقذف قطعاً ذهبية تشبه العملات في كل اتجاه.", function(pos)
+		burst(pos, 25, function()
+			return part(pos, V3(1, 0.2, 1), RGB(255, 215, 40), Enum.PartType.Cylinder)
+		end, 30, 3.5)
+	end },
+	{ "ice", "Ice shatter", "تكسير جليد", "Shatters glass-like ice shards on death.", "يفجر شظايا جليدية زجاجية مكان الموت.", function(pos)
+		burst(pos, 30, function()
+			local p = part(pos, V3(0.7, 1.4, 0.7), RGB(170, 230, 255)); p.Material = Enum.Material.Glass; return p
+		end, 28, 3)
+	end },
+	{ "rings", "Rainbow rings", "حلقات ملونة", "Expands colorful rings outward from the spot.", "يوسع حلقات ملونة متتالية من نقطة الموت.", function(pos)
+		for i = 1, 4 do
+			task.delay(i * 0.12, function()
+				local r = part(pos, V3(0.3, 2, 2), rcol(), Enum.PartType.Cylinder)
+				r.CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.pi / 2)
+				TweenService:Create(r, TweenInfo.new(0.9), { Size = V3(0.3, 26, 26), Transparency = 1 }):Play()
+				Debris:AddItem(r, 1)
+			end)
+		end
+	end },
+	{ "smoke", "Smoke puff", "دخان", "Spawns a rising smoke cloud on death.", "ينشئ سحابة دخان تتصاعد مكان الموت.", function(pos)
+		local a = part(pos, V3(1, 1, 1), WHITE); a.Transparency = 1
+		new("Smoke", { Size = 14, Opacity = 0.6, RiseVelocity = 6, Color = RGB(120, 120, 130) }, a)
+		Debris:AddItem(a, 2.5)
+	end },
+	{ "fireworks", "Fireworks", "ألعاب نارية", "Launches a spark that explodes into fireworks.", "يطلق شرارة ترتفع ثم تنفجر بألعاب نارية.", function(pos)
+		local spark = part(pos, V3(0.5, 0.5, 0.5), WHITE, Enum.PartType.Ball)
+		TweenService:Create(spark, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = pos + V3(0, 25, 0) }):Play()
+		Debris:AddItem(spark, 0.75)
+		task.delay(0.7, function()
+			local top = pos + V3(0, 25, 0)
+			local c = rcol()
+			for _ = 1, 36 do
+				local d = V3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))
+				if d.Magnitude > 0.1 then
+					local b = part(top, V3(0.5, 0.5, 0.5), c, Enum.PartType.Ball, false)
+					b.AssemblyLinearVelocity = d.Unit * 30
+					Debris:AddItem(b, 1.6)
+				end
+			end
+		end)
+	end },
+	{ "blackhole", "Black hole", "ثقب أسود", "Creates a dark sphere with a purple expanding ring.", "يكون كرة داكنة مع حلقة بنفسجية تتوسع ثم تتلاشى.", function(pos)
+		local h = part(pos + V3(0, 3, 0), V3(1, 1, 1), RGB(10, 0, 20), Enum.PartType.Ball)
+		h.Material = Enum.Material.SmoothPlastic
+		grow(pos + V3(0, 3, 0), RGB(170, 60, 255), 4, 16, 1.4)
+		TweenService:Create(h, TweenInfo.new(0.7), { Size = V3(8, 8, 8) }):Play()
+		task.delay(0.8, function() TweenService:Create(h, TweenInfo.new(0.6), { Size = V3(0.1, 0.1, 0.1) }):Play() end)
+		Debris:AddItem(h, 1.5)
+	end },
+	{ "sparkles", "Sparkles", "بريق", "Emits glowing colorful sparkle particles.", "يطلق جزيئات بريق ملونة متلألئة.", function(pos)
+		local a = part(pos + V3(0, 2, 0), V3(1, 1, 1), WHITE); a.Transparency = 1
+		local e = new("ParticleEmitter", {
+			Texture = "rbxasset://textures/particles/sparkles_main.dds", Rate = 0, Lifetime = NumberRange.new(1, 1.8),
+			Speed = NumberRange.new(10, 22), SpreadAngle = Vector2.new(180, 180),
+			Size = NumberSequence.new(1.2, 0), Color = ColorSequence.new(rcol(), rcol()),
+		}, a)
+		e:Emit(60)
+		Debris:AddItem(a, 2.5)
+	end },
+	{ "shockwave", "Shockwave", "موجة صدمة", "Releases white and purple shockwave spheres.", "يطلق موجتي صدمة بيضاء وبنفسجية تتوسعان.", function(pos)
+		grow(pos, RGB(255, 255, 255), 2, 40, 0.5)
+		grow(pos, RGB(139, 43, 226), 1, 28, 0.7)
+	end },
+}
+
+local E = { on = false, self = false, enabled = {} }
+local function playEffects(pos)
+	local list = {}
+	for _, e in ipairs(EFFECTS) do if E.enabled[e[1]] then table.insert(list, e) end end
+	for _, e in ipairs(list) do pcall(e[6], pos) end
+end
+
+local function watch(plr)
+	local function hook(char)
+		local hum = char:WaitForChild("Humanoid", 5)
+		if not hum then return end
+		hum.Died:Connect(function()
+			if not E.on then return end
+			if plr == lp and not E.self then return end
+			local r = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("Head")
+			if r then playEffects(r.Position) end
+		end)
+	end
+	if plr.Character then task.spawn(hook, plr.Character) end
+	plr.CharacterAdded:Connect(hook)
+end
+for _, p in ipairs(Players:GetPlayers()) do watch(p) end
+Players.PlayerAdded:Connect(watch)
+
+local fxTab = Window:Tab({ Title = L("Effects", "افكتات"), Icon = "wand-sparkles" })
+fxTab:Paragraph({
+	Title = L("Death effects", "افكتات الموت"),
+	Desc = L("Pick the effects that play where a player dies. They show on your screen.",
+		"اختر الافكتات التي تظهر مكان موت اللاعب. تظهر على شاشتك."),
+})
+fxTab:Toggle({
+	Title = L("Enable death effects", "تفعيل افكتات الموت"),
+	Desc = L("Turns death effects on or off globally.", "يشغل أو يوقف عرض افكتات الموت عند سقوط اللاعبين."),
+	Default = false,
+	Callback = function(v) E.on = v end,
+})
+fxTab:Toggle({
+	Title = L("Include me", "يشمل موتي أنا"),
+	Desc = L("Plays selected death effects on your own character too.", "يعرض الافكتات المحددة عند موت شخصيتك أيضاً."),
+	Default = false,
+	Callback = function(v) E.self = v end,
+})
+fxTab:Button({
+	Title = L("Test on me", "تجربة عليّ"),
+	Desc = L("Previews all currently selected effects right under you.", "يجرب جميع الافكتات المحددة فوراً تحت قدميك."),
+	Callback = function()
+		local r = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+		if r then playEffects(r.Position + V3(0, -2, 0)) end
+	end,
+})
+fxTab:Button({
+	Title = L("Select all", "تحديد الكل"),
+	Desc = L("Enables every death effect in the list at once.", "يفعل جميع افكتات الموت في القائمة دفعة واحدة."),
+	Callback = function()
+		for _, e in ipairs(EFFECTS) do E.enabled[e[1]] = true end
+		pcall(function() WindUI:Notify({ Title = "Nova hub", Content = L("All effects selected", "تم تحديد كل الافكتات"), Duration = 2 }) end)
+	end,
+})
+fxTab:Button({
+	Title = L("Clear all", "إلغاء الكل"),
+	Desc = L("Unchecks all selected death effects.", "يلغي تحديد جميع افكتات الموت المختارة."),
+	Callback = function() table.clear(E.enabled) end,
+})
+for _, e in ipairs(EFFECTS) do
+	fxTab:Toggle({
+		Title = L(e[2], e[3]),
+		Desc = L(e[4], e[5]),
+		Default = false,
+		Callback = function(v) E.enabled[e[1]] = v or nil end,
+	})
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.6)
+		if BombState.espEnabled then syncBombESP() end
+	end
+end)
+
+Players.PlayerAdded:Connect(function()
+	task.wait(0.5)
+	pcall(function() TargetDropdown:Refresh(getPlayerNames()) end)
+end)
+Players.PlayerRemoving:Connect(function()
+	task.wait(0.2)
+	pcall(function() TargetDropdown:Refresh(getPlayerNames()) end)
+end)
+
+local function computeComplexEvadeVector(myRoot, t)
+	local repel = Vector3.zero
+	local threatCount = 0
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local r = getRoot(plr)
+			local h = getHum(plr)
+			if r and h and h.Health > 0 then
+				local delta = myRoot.Position - r.Position
+				local flat = Vector3.new(delta.X, 0, delta.Z)
+				local dist = flat.Magnitude
+				local weight = hasBombTool(plr) and 3.2 or 1.0
+				if dist < 95 and dist > 0.05 then
+					repel += (flat.Unit * (weight * ((95 - dist) / 95) ^ 1.6))
+					threatCount += 1
+				end
+			end
+		end
+	end
+
+	local waveA = math.sin(t * 3.7) * 0.9 + math.cos(t * 7.3) * 0.45
+	local waveB = math.cos(t * 2.9 + 1.2) * 0.85 - math.sin(t * 6.1) * 0.35
+	local weave = Vector3.new(waveA, 0, waveB)
+
+	local dir = repel + weave
+	if dir.Magnitude < 0.05 then
+		dir = Vector3.new(math.cos(t * 1.4), 0, math.sin(t * 1.4))
+	end
+	dir = Vector3.new(dir.X, 0, dir.Z).Unit
+
+	local velFlat = Vector3.new(myRoot.AssemblyLinearVelocity.X, 0, myRoot.AssemblyLinearVelocity.Z)
+	if velFlat.Magnitude < 6 then
+		local turn = math.sin(t * 9.5) * 1.45
+		local cs, sn = math.cos(turn), math.sin(turn)
+		dir = Vector3.new(dir.X * cs - dir.Z * sn, 0, dir.X * sn + dir.Z * cs).Unit
+	end
+
+	return dir, threatCount
+end
+
+local spinAngle = 0
+RunService.Heartbeat:Connect(function(dt)
+	local myRoot, myHum = getRoot(lp), getHum(lp)
+	if not myRoot or not myHum then return end
+
+	local selfHasBomb = hasBombTool(lp)
+	local avoidActive = BombState.avoidBombEnabled and not selfHasBomb
+
+	if BombState.avoidBombEnabled then
+		if selfHasBomb and not BombState.avoidPausedBySelfBomb then
+			BombState.avoidPausedBySelfBomb = true
+			setRigAnimationsDisabled(false)
+			if not BombState.speedEnabled then
+				applyWalkSpeed(myHum, BombState.savedWalkSpeed)
+			end
+		elseif not selfHasBomb and BombState.avoidPausedBySelfBomb then
+			BombState.avoidPausedBySelfBomb = false
+			setRigAnimationsDisabled(true)
+			applyWalkSpeed(myHum, math.max(BombState.walkSpeed, 65))
+		end
+	elseif BombState.avoidPausedBySelfBomb then
+		BombState.avoidPausedBySelfBomb = false
+	end
+
+	if BombState.speedEnabled and not avoidActive then
+		applyWalkSpeed(myHum, BombState.walkSpeed)
+		local dir = myHum.MoveDirection
+		if dir.Magnitude > 0.05 and myHum.WalkSpeed < BombState.walkSpeed * 0.85 then
+			local flatDir = Vector3.new(dir.X, 0, dir.Z)
+			if flatDir.Magnitude > 0.01 then
+				local extra = math.max(0, BombState.walkSpeed - 16) * dt * 0.65
+				myRoot.CFrame = myRoot.CFrame + flatDir.Unit * extra
+			end
+		end
+	end
+
+	local target = getSelectedTarget()
+	local targetRoot = target and getRoot(target)
+
+	if BombState.autoChaseEnabled and selfHasBomb and targetRoot then
+		myHum.AutoRotate = false
+		local toTarget = targetRoot.Position - myRoot.Position
+		local flatToTarget = Vector3.new(toTarget.X, 0, toTarget.Z)
+		local lookPos = Vector3.new(targetRoot.Position.X, myRoot.Position.Y, targetRoot.Position.Z)
+		local aimCF = CFrame.lookAt(myRoot.Position, lookPos)
+		myRoot.CFrame = myRoot.CFrame:Lerp(aimCF, math.clamp((BombState.stickPower / 150) * dt * 28, 0.35, 0.95))
+		myHum:MoveTo(targetRoot.Position)
+		if flatToTarget.Magnitude > 3.5 then
+			local stepSpeed = math.clamp(BombState.stickPower * 0.55, 22, 85)
+			local stepDir = flatToTarget.Unit
+			myRoot.AssemblyLinearVelocity = Vector3.new(stepDir.X * stepSpeed, myRoot.AssemblyLinearVelocity.Y, stepDir.Z * stepSpeed)
+		end
+	elseif BombState.autoChaseEnabled and not selfHasBomb then
+		myHum.AutoRotate = false
+		myHum:MoveTo(myRoot.Position)
+	end
+
+	if BombState.autoTrackEnabled then
+		spinAngle = (spinAngle + dt * BombState.spinSpeed * 4.5) % (math.pi * 2)
+		myRoot.CFrame = CFrame.new(myRoot.Position) * CFrame.Angles(0, spinAngle, 0)
+	end
+
+	if avoidActive then
+		setRigAnimationsDisabled(true)
+		local highSpeed = math.max(BombState.walkSpeed, 65)
+		applyWalkSpeed(myHum, highSpeed)
+		local evadeDir = computeComplexEvadeVector(myRoot, os.clock())
+		local goalPos = myRoot.Position + evadeDir * 24
+		myHum:MoveTo(goalPos)
+		myRoot.CFrame = CFrame.lookAt(myRoot.Position, myRoot.Position + evadeDir)
+		myRoot.AssemblyLinearVelocity = Vector3.new(evadeDir.X * highSpeed, myRoot.AssemblyLinearVelocity.Y, evadeDir.Z * highSpeed)
+	end
+
+	if BombState.stickAboveEnabled and targetRoot then
+		local abovePos = targetRoot.Position + Vector3.new(0, 7.5, 0)
+		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.CFrame = CFrame.new(abovePos, targetRoot.Position)
+	end
+end)
+
+purpleBorders()
+squareOpen()
+pcall(function() tab:Select() end)
+pcall(function()
+	WindUI:Notify({ Title = "Nova hub", Content = L("Loaded", "تم التحميل"), Duration = 3 })
+end)
