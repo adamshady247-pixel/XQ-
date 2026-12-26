@@ -1,0 +1,452 @@
+-- Nova hub | language picker + crow intro + purple hub
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local lp = Players.LocalPlayer
+
+local PURPLE = Color3.fromRGB(139, 43, 226)
+local DEEP = Color3.fromRGB(32, 10, 64)
+local WHITE = Color3.fromRGB(245, 240, 255)
+local LANG = "en"
+local function L(en, ar) return LANG == "ar" and ar or en end
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props or {}) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+
+local function guiParent()
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
+	end
+	return lp:WaitForChild("PlayerGui")
+end
+
+-- 5x7 pixel letters used to build the name
+local FONT = {
+	N = { "10001", "11001", "10101", "10011", "10001", "10001", "10001" },
+	O = { "01110", "10001", "10001", "10001", "10001", "10001", "01110" },
+	V = { "10001", "10001", "10001", "10001", "10001", "01010", "00100" },
+	A = { "01110", "10001", "10001", "11111", "10001", "10001", "10001" },
+	H = { "10001", "10001", "10001", "11111", "10001", "10001", "10001" },
+	U = { "10001", "10001", "10001", "10001", "10001", "10001", "01110" },
+	B = { "11110", "10001", "10001", "11110", "10001", "10001", "11110" },
+	M = { "10001", "11011", "10101", "10101", "10001", "10001", "10001" },
+	I = { "11111", "00100", "00100", "00100", "00100", "00100", "11111" },
+	S = { "01111", "10000", "10000", "01110", "00001", "00001", "11110" },
+	C = { "01110", "10001", "10000", "10000", "10000", "10001", "01110" },
+}
+local NAME = "NOVA MUSIC"
+
+local gui = new("ScreenGui", {
+	Name = "NovaHub_Intro", IgnoreGuiInset = true, ResetOnSpawn = false,
+	DisplayOrder = 999, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, guiParent())
+
+local bg = new("Frame", {
+	Size = UDim2.fromScale(1, 1), BackgroundColor3 = DEEP, BorderSizePixel = 0,
+	Active = true, ClipsDescendants = true,
+}, gui)
+new("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(88, 28, 160), Color3.fromRGB(24, 8, 48)),
+	Rotation = 90,
+}, bg)
+
+local function label(parent, text, pos, size, ts)
+	return new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = size,
+		BackgroundTransparency = 1, Text = text, TextSize = ts,
+		Font = Enum.Font.GothamBold, TextColor3 = WHITE, TextWrapped = true,
+	}, parent)
+end
+
+-- ===== language picker =====
+local picked = Instance.new("BindableEvent")
+local pick = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bg)
+label(pick, "Nova Music", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.8, 0.12), 44)
+label(pick, "Select language / اختر اللغة", UDim2.fromScale(0.5, 0.33), UDim2.fromScale(0.8, 0.08), 22)
+for i, opt in ipairs({ { "عربي🇸🇦", "ar" }, { "english 🇺🇲", "en" } }) do
+	local b = new("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48 + (i - 1) * 0.16),
+		Size = UDim2.new(0.5, 0, 0.12, 0), BackgroundColor3 = PURPLE,
+		Text = opt[1], TextSize = 28, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+		AutoButtonColor = true,
+	}, pick)
+	new("UICorner", { CornerRadius = UDim.new(0, 16) }, b)
+	new("UIStroke", { Color = PURPLE, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	b.Activated:Connect(function() picked:Fire(opt[2]) end)
+end
+LANG = picked.Event:Wait()
+picked:Destroy()
+pick:Destroy()
+
+-- ===== crows forming the name =====
+local black = Color3.fromRGB(12, 8, 18)
+local function makeCrow(parent, size)
+	local bird = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1, ZIndex = 5,
+	}, parent)
+	local body = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromScale(0.28, 0.46), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, body)
+	local head = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.28),
+		Size = UDim2.fromScale(0.18, 0.18), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, head)
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.19),
+		Size = UDim2.fromScale(0.06, 0.06), BackgroundColor3 = Color3.fromRGB(255, 190, 60),
+		BorderSizePixel = 0,
+	}, bird)
+	for _, side in ipairs({ -1, 1 }) do
+		local wing = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5 + side * 0.3, 0.45),
+			Size = UDim2.fromScale(0.5, 0.12), Rotation = side * 30,
+			BackgroundColor3 = black, BorderSizePixel = 0,
+		}, bird)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, wing)
+		local t = TweenService:Create(wing,
+			TweenInfo.new(0.18 + math.random() * 0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Rotation = -side * 30 })
+		t:Play()
+	end
+	return bird
+end
+
+local stage = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bg)
+local vp = bg.AbsoluteSize
+if vp.X < 10 then vp = Vector2.new(800, 400) end
+local cols = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	cols += (FONT[ch] and 5 or 2) + (i < #NAME and 1 or 0)
+end
+local cell = math.floor(math.min(vp.X * 0.92 / cols, vp.Y * 0.4 / 7))
+cell = math.max(cell, 10)
+local totalW, totalH = cols * cell, 7 * cell
+local x0, y0 = -totalW / 2, -totalH / 2 - cell
+
+local crows, finished = {}, false
+local cx = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	local glyph = FONT[ch]
+	if glyph then
+		for r = 1, 7 do
+			for c = 1, 5 do
+				if glyph[r]:sub(c, c) == "1" then
+					local tx = x0 + (cx + c - 0.5) * cell
+					local ty = y0 + (r - 0.5) * cell
+					local bird = makeCrow(stage, cell * 1.15)
+					local side = math.random(1, 4)
+					local sx = side == 1 and -vp.X * 0.7 or side == 2 and vp.X * 0.7 or (math.random() - 0.5) * vp.X * 1.4
+					local sy = side == 3 and -vp.Y * 0.7 or side == 4 and vp.Y * 0.7 or (math.random() - 0.5) * vp.Y * 1.4
+					bird.Position = UDim2.new(0.5, sx, 0.5, sy)
+					table.insert(crows, { bird = bird, tx = tx, ty = ty })
+				end
+			end
+		end
+		cx += 6
+	else
+		cx += 3
+	end
+end
+
+for _, c in ipairs(crows) do
+	task.delay(math.random() * 0.8, function()
+		if finished then return end
+		TweenService:Create(c.bird,
+			TweenInfo.new(1.6 + math.random() * 0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, c.tx, 0.5, c.ty) }):Play()
+	end)
+end
+
+local title = label(bg, "Nova Music", UDim2.new(0.5, 0, 0.5, totalH / 2 + cell * 2.2),
+	UDim2.fromScale(0.8, 0.1), 34)
+title.TextTransparency = 1
+task.delay(2.6, function()
+	TweenService:Create(title, TweenInfo.new(0.8), { TextTransparency = 0 }):Play()
+end)
+
+local skip = new("TextButton", {
+	AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16),
+	Size = UDim2.fromOffset(110, 42), BackgroundColor3 = PURPLE,
+	Text = L("Skip", "تخطي"), TextSize = 18, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+	ZIndex = 10,
+}, bg)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, skip)
+new("UIStroke", { Color = Color3.fromRGB(200, 150, 255), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, skip)
+local done = Instance.new("BindableEvent")
+skip.Activated:Connect(function() done:Fire() end)
+task.delay(6, function() done:Fire() end)
+done.Event:Wait()
+finished = true
+done:Destroy()
+
+-- crows fly away, then the screen fades out
+for _, c in ipairs(crows) do
+	local a = math.random() * math.pi * 2
+	TweenService:Create(c.bird, TweenInfo.new(1 + math.random() * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = UDim2.new(0.5, math.cos(a) * vp.X, 0.5, math.sin(a) * vp.Y) }):Play()
+end
+task.wait(0.9)
+TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+task.wait(0.55)
+gui:Destroy()
+
+-- ===== hub window =====
+local function loadWindUI()
+	for _, url in ipairs({
+		"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+		"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+	}) do
+		local ok, src = pcall(function() return game:HttpGet(url) end)
+		if ok and type(src) == "string" and #src > 100 then
+			local f = loadstring(src)
+			if f then
+				local ok2, lib = pcall(f)
+				if ok2 and type(lib) == "table" then return lib end
+			end
+		end
+	end
+end
+local WindUI = loadWindUI()
+if not WindUI then warn("Nova hub: could not load WindUI") return end
+
+WindUI.TransparencyValue = 0.3
+local Window = WindUI:CreateWindow({
+	Title = "Nova Music 👑", Icon = "crown", Author = "Nova",
+	Folder = "NovaMusic", Size = UDim2.fromOffset(560, 420),
+	Theme = "Dark", Transparent = true, Resizable = false,
+})
+pcall(function()
+	Window:EditOpenButton({
+		Title = "Nova Music 👑", Icon = "crown", CornerRadius = UDim.new(0, 0), StrokeThickness = 2, Draggable = true,
+		Color = ColorSequence.new(Color3.fromRGB(139, 43, 226), Color3.fromRGB(76, 29, 149)),
+	})
+end)
+
+local function squareOpen()
+	pcall(function()
+		local b = Window.OpenButtonMain.Button
+		for _, d in ipairs(b:GetDescendants()) do
+			if d:IsA("UICorner") then d.CornerRadius = UDim.new(0, 0) end
+		end
+		local c = b:FindFirstChildOfClass("UICorner")
+		if c then c.CornerRadius = UDim.new(0, 0) end
+	end)
+end
+squareOpen()
+local function purpleBorders()
+	pcall(function()
+		local main = Window.UIElements.Main
+		for _, d in ipairs(main:GetDescendants()) do
+			if d:IsA("TextButton") or d:IsA("ImageButton") then
+				local holder = d
+				if d.Parent and d.Parent:IsA("Frame") and d.Parent ~= main and d.AbsoluteSize.X >= d.Parent.AbsoluteSize.X - 2 then
+					holder = d.Parent
+				end
+				local st = holder:FindFirstChildOfClass("UIStroke")
+				if not st then
+					st = Instance.new("UIStroke")
+					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+					st.Parent = holder
+				end
+				st.Color = PURPLE
+				st.Thickness = 2
+				st.Transparency = 0
+			end
+		end
+	end)
+end
+task.spawn(function()
+	while Window and Window.UIElements and Window.UIElements.Main and Window.UIElements.Main.Parent do
+		purpleBorders()
+		squareOpen()
+		task.wait(1.5)
+	end
+end)
+
+local function notify(t)
+	pcall(function() WindUI:Notify({ Title = "Nova Music", Content = t, Duration = 3 }) end)
+end
+local SoundService = game:GetService("SoundService")
+local CATS = {
+	{ "energetic", "Energetic", "حماسية", {
+		{ "Fade (Alan Walker)", "292315830" },
+		{ "Doom Eternal - Slayer Gates", "4812865231" },
+		{ "Pokemon Battle Theme", "1841743899" },
+		{ "The Final Phonk", "14145620056" },
+		{ "Sunrise Workout", "1837324500" },
+		{ "Toma Funk Phonk", "129098116998483" },
+		{ "One Bounce", "118951773927701" },
+	} },
+	{ "calm", "Calm", "هادئة", {
+		{ "Poolside", "9046863253" },
+		{ "Soft Jazz", "926493242" },
+		{ "Calm Space", "9042041852" },
+		{ "Beyond the Calm", "9042432470" },
+		{ "Calming Nostalgia", "1837070127" },
+		{ "Concentrated Calm", "1844272332" },
+		{ "Lo-Fi Dreams", "9047050075" },
+		{ "Dreamy Twilight (lofi)", "140511755680557" },
+	} },
+	{ "classical", "Classical", "كلاسيكية", {
+		{ "Debussy - Clair de Lune", "1838457617" },
+		{ "Beethoven - Fur Elise", "450051032" },
+		{ "Beethoven - Moonlight Sonata", "445023353" },
+		{ "Bach - Toccata and Fugue", "564238335" },
+		{ "Tchaikovsky - Nutcracker Suite", "1846627783" },
+		{ "Schumann - Traumerei", "1842155223" },
+		{ "Chopin - Nocturne in E-flat", "9045765634" },
+		{ "Handel - Water Music Bourree", "1837474677" },
+	} },
+	{ "kpop", "K-pop", "كيبوب", {
+		{ "BTS - Butter", "6844912719" },
+		{ "BTS - Dynamite", "6257627378" },
+		{ "BTS - Dynamite (alt upload)", "18315963945" },
+		{ "BTS - Fake Love", "1894066752" },
+		{ "LISA - Money", "7551431783" },
+	} },
+}
+local M = { cat = 1, idx = nil, vol = 0.6, auto = true, sound = nil, token = 0 }
+
+local function stopSound()
+	M.token += 1
+	if M.sound then pcall(function() M.sound:Stop() M.sound:Destroy() end) M.sound = nil end
+end
+
+local function play(id, label)
+	stopSound()
+	local my = M.token
+	local snd = new("Sound", { SoundId = "rbxassetid://" .. id, Volume = M.vol, Name = "NovaMusic" }, SoundService)
+	M.sound = snd
+	local t0 = os.clock()
+	while not snd.IsLoaded and os.clock() - t0 < 8 do task.wait(0.1) end
+	if my ~= M.token then return end
+	if not snd.IsLoaded or snd.TimeLength <= 0 then
+		notify(L("This track is not available: ", "هذه الأغنية غير متاحة: ") .. (label or id))
+		stopSound()
+		return false
+	end
+	snd:Play()
+	notify(L("Playing: ", "يشغّل: ") .. (label or id))
+	snd.Ended:Connect(function()
+		if my ~= M.token or not M.auto or not M.idx then return end
+		local list = CATS[M.cat][4]
+		M.idx = (M.idx % #list) + 1
+		local e = list[M.idx]
+		task.spawn(play, e[2], e[1])
+	end)
+	return true
+end
+
+local function trackNames()
+	local out = {}
+	for _, e in ipairs(CATS[M.cat][4]) do table.insert(out, e[1]) end
+	return out
+end
+
+local tab = Window:Tab({ Title = L("Music", "الأغاني"), Icon = "music" })
+tab:Paragraph({
+	Title = L("Nova Music", "نوفا ميوزك"),
+	Desc = L("Pick a mood, choose a track, press Play. Only you hear it.",
+		"اختر النوع ثم الأغنية ثم اضغط تشغيل. الصوت يسمعه أنت فقط."),
+})
+
+local catLabels, byLabel = {}, {}
+for i, c in ipairs(CATS) do
+	local lab = L(c[2], c[3])
+	table.insert(catLabels, lab)
+	byLabel[lab] = i
+end
+local trackDD
+tab:Dropdown({
+	Title = L("Mood", "النوع"),
+	Values = catLabels,
+	Value = catLabels[1],
+	Callback = function(v)
+		local n = type(v) == "table" and (v.Title or v[1]) or v
+		M.cat = byLabel[n] or 1
+		M.idx = nil
+		pcall(function() trackDD:Refresh(trackNames()) end)
+	end,
+})
+trackDD = tab:Dropdown({
+	Title = L("Track", "الأغنية"),
+	Values = trackNames(),
+	Callback = function(v)
+		local n = type(v) == "table" and (v.Title or v[1]) or v
+		for i, e in ipairs(CATS[M.cat][4]) do if e[1] == n then M.idx = i end end
+	end,
+})
+tab:Button({
+	Title = L("Play", "تشغيل"),
+	Callback = function()
+		if not M.idx then notify(L("Pick a track first", "اختر أغنية أولًا")) return end
+		local e = CATS[M.cat][4][M.idx]
+		task.spawn(play, e[2], e[1])
+	end,
+})
+tab:Button({
+	Title = L("Next", "التالية"),
+	Callback = function()
+		local list = CATS[M.cat][4]
+		M.idx = ((M.idx or 0) % #list) + 1
+		local e = list[M.idx]
+		task.spawn(play, e[2], e[1])
+	end,
+})
+tab:Button({
+	Title = L("Random in this mood", "عشوائي من هذا النوع"),
+	Callback = function()
+		local list = CATS[M.cat][4]
+		M.idx = math.random(1, #list)
+		local e = list[M.idx]
+		task.spawn(play, e[2], e[1])
+	end,
+})
+tab:Button({ Title = L("Stop", "إيقاف"), Callback = stopSound })
+tab:Toggle({
+	Title = L("Auto next", "التشغيل التلقائي للتالية"),
+	Default = true,
+	Callback = function(v) M.auto = v end,
+})
+tab:Slider({
+	Title = L("Volume", "مستوى الصوت"),
+	Value = { Min = 0, Max = 10, Default = 6 },
+	Callback = function(v)
+		M.vol = v / 10
+		if M.sound then M.sound.Volume = M.vol end
+	end,
+})
+
+local custom = ""
+tab:Input({
+	Title = L("Your own audio ID", "رقم أغنية خاص بك"),
+	Value = "", Placeholder = "123456789",
+	Callback = function(v) custom = tostring(v):gsub("%D", "") end,
+})
+tab:Button({
+	Title = L("Play my ID", "شغّل رقمي"),
+	Callback = function()
+		if custom == "" then notify(L("Type an audio ID", "اكتب رقم الأغنية")) return end
+		M.idx = nil
+		task.spawn(play, custom, custom)
+	end,
+})
+
+pcall(function() tab:Select() end)
+pcall(function()
+	WindUI:Notify({ Title = "Nova Music", Content = L("Loaded", "تم التحميل"), Duration = 3 })
+end)
