@@ -1,0 +1,2046 @@
+-- Nova hub | language picker + crow intro + purple hub (full build + effects + Lock + Pro AI)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local VirtualUser = game:GetService("VirtualUser")
+local Debris = game:GetService("Debris")
+local HttpService = game:GetService("HttpService")
+local PathfindingService = game:GetService("PathfindingService")
+local lp = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+local PURPLE = Color3.fromRGB(139, 43, 226)
+local DEEP = Color3.fromRGB(32, 10, 64)
+local CARD_BG = Color3.fromRGB(34, 24, 54)
+local WHITE = Color3.fromRGB(245, 240, 255)
+local LANG = "ar"
+local function L(en, ar) return LANG == "ar" and ar or en end
+
+local TARGET_NEAREST = "__NEAREST__"
+
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props or {}) do
+		pcall(function() o[k] = v end)
+	end
+	if parent then o.Parent = parent end
+	return o
+end
+
+local function guiParent()
+	local pg = lp:FindFirstChildOfClass("PlayerGui") or lp:WaitForChild("PlayerGui", 10)
+	if pg then return pg end
+	if gethui then
+		local ok, h = pcall(gethui)
+		if ok and h then return h end
+	end
+	return game:GetService("CoreGui")
+end
+
+-- 5x7 pixel letters used to build the name
+local FONT = {
+	N = { "10001", "11001", "10101", "10011", "10001", "10001", "10001" },
+	O = { "01110", "10001", "10001", "10001", "10001", "10001", "01110" },
+	V = { "10001", "10001", "10001", "10001", "10001", "01010", "00100" },
+	A = { "01110", "10001", "10001", "11111", "10001", "10001", "10001" },
+	H = { "10001", "10001", "10001", "11111", "10001", "10001", "10001" },
+	U = { "10001", "10001", "10001", "10001", "10001", "01010", "01110" },
+	B = { "11110", "10001", "10001", "11110", "10001", "10001", "11110" },
+}
+local NAME = "NOVA HUB"
+
+local rootGuiParent = guiParent()
+local oldIntro = rootGuiParent:FindFirstChild("NovaHub_Intro")
+if oldIntro then oldIntro:Destroy() end
+
+local gui = new("ScreenGui", {
+	Name = "NovaHub_Intro", IgnoreGuiInset = true, ResetOnSpawn = false,
+	DisplayOrder = 2147483647, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, rootGuiParent)
+
+local bg = new("Frame", {
+	Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(185, 20, 35), BorderSizePixel = 0,
+	Active = true, ClipsDescendants = true,
+}, gui)
+local bgGrad = new("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(220, 30, 45), Color3.fromRGB(70, 5, 14)),
+	Rotation = 90,
+}, bg)
+
+local function label(parent, text, pos, size, ts, color)
+	return new("TextLabel", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = pos, Size = size,
+		BackgroundTransparency = 1, Text = text, TextSize = ts,
+		Font = Enum.Font.GothamBold, TextColor3 = color or WHITE, TextWrapped = true,
+	}, parent)
+end
+
+-- ===== language picker =====
+local picked = Instance.new("BindableEvent")
+local pick = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = DEEP, BorderSizePixel = 0, ZIndex = 20 }, bg)
+new("UIGradient", {
+	Color = ColorSequence.new(Color3.fromRGB(88, 28, 160), Color3.fromRGB(24, 8, 48)),
+	Rotation = 90,
+}, pick)
+label(pick, "Nova hub", UDim2.fromScale(0.5, 0.2), UDim2.fromScale(0.8, 0.12), 44)
+label(pick, "Select language / اختر اللغة", UDim2.fromScale(0.5, 0.33), UDim2.fromScale(0.8, 0.08), 22)
+for i, opt in ipairs({ { "عربي 🇸🇦", "ar" }, { "english 🇺🇸", "en" } }) do
+	local b = new("TextButton", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.48 + (i - 1) * 0.16),
+		Size = UDim2.new(0.5, 0, 0.12, 0), BackgroundColor3 = PURPLE,
+		Text = opt[1], TextSize = 28, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+		AutoButtonColor = true, ZIndex = 25,
+	}, pick)
+	new("UICorner", { CornerRadius = UDim.new(0, 16) }, b)
+	new("UIStroke", { Color = PURPLE, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	b.Activated:Connect(function() picked:Fire(opt[2]) end)
+end
+LANG = picked.Event:Wait()
+picked:Destroy()
+pick:Destroy()
+
+-- ===== crows forming the name =====
+local black = Color3.fromRGB(12, 8, 18)
+local function makeCrow(parent, size)
+	local bird = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1, ZIndex = 5,
+	}, parent)
+	local body = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.55),
+		Size = UDim2.fromScale(0.28, 0.46), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, body)
+	local head = new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.28),
+		Size = UDim2.fromScale(0.18, 0.18), BackgroundColor3 = black, BorderSizePixel = 0,
+	}, bird)
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, head)
+	new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.19),
+		Size = UDim2.fromScale(0.06, 0.06), BackgroundColor3 = Color3.fromRGB(255, 190, 60),
+		BorderSizePixel = 0,
+	}, bird)
+	for _, side in ipairs({ -1, 1 }) do
+		local wing = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5 + side * 0.3, 0.45),
+			Size = UDim2.fromScale(0.5, 0.12), Rotation = side * 30,
+			BackgroundColor3 = black, BorderSizePixel = 0,
+		}, bird)
+		new("UICorner", { CornerRadius = UDim.new(0.5, 0) }, wing)
+		local t = TweenService:Create(wing,
+			TweenInfo.new(0.18 + math.random() * 0.06, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Rotation = -side * 30 })
+		t:Play()
+	end
+	return bird
+end
+
+local stage = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bg)
+local vp = bg.AbsoluteSize
+if vp.X < 10 then vp = Vector2.new(800, 400) end
+local cols = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	cols += (FONT[ch] and 5 or 2) + (i < #NAME and 1 or 0)
+end
+local cell = math.floor(math.min(vp.X * 0.92 / cols, vp.Y * 0.4 / 7))
+cell = math.max(cell, 10)
+local totalW, totalH = cols * cell, 7 * cell
+local x0, y0 = -totalW / 2, -totalH / 2 - cell
+
+local crows, finished = {}, false
+local cx = 0
+for i = 1, #NAME do
+	local ch = NAME:sub(i, i)
+	local glyph = FONT[ch]
+	if glyph then
+		for r = 1, 7 do
+			for c = 1, 5 do
+				if glyph[r]:sub(c, c) == "1" then
+					local tx = x0 + (cx + c - 0.5) * cell
+					local ty = y0 + (r - 0.5) * cell
+					local bird = makeCrow(stage, cell * 1.15)
+					local side = math.random(1, 4)
+					local sx = side == 1 and -vp.X * 0.7 or side == 2 and vp.X * 0.7 or (math.random() - 0.5) * vp.X * 1.4
+					local sy = side == 3 and -vp.Y * 0.7 or side == 4 and vp.Y * 0.7 or (math.random() - 0.5) * vp.Y * 1.4
+					bird.Position = UDim2.new(0.5, sx, 0.5, sy)
+					table.insert(crows, { bird = bird, tx = tx, ty = ty })
+				end
+			end
+		end
+		cx += 6
+	else
+		cx += 3
+	end
+end
+
+for _, c in ipairs(crows) do
+	task.delay(math.random() * 0.8, function()
+		if finished then return end
+		TweenService:Create(c.bird,
+			TweenInfo.new(1.6 + math.random() * 0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Position = UDim2.new(0.5, c.tx, 0.5, c.ty) }):Play()
+	end)
+end
+
+local title = label(bg, "Nova hub", UDim2.new(0.5, 0, 0.5, totalH / 2 + cell * 2.2),
+	UDim2.fromScale(0.8, 0.1), 34, WHITE)
+title.TextTransparency = 1
+task.delay(2.6, function()
+	TweenService:Create(title, TweenInfo.new(0.8), { TextTransparency = 0 }):Play()
+end)
+
+local skip = new("TextButton", {
+	AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -16, 1, -16),
+	Size = UDim2.fromOffset(110, 42), BackgroundColor3 = PURPLE,
+	Text = L("Skip", "تخطي"), TextSize = 18, Font = Enum.Font.GothamBold, TextColor3 = WHITE,
+	ZIndex = 30,
+}, bg)
+new("UICorner", { CornerRadius = UDim.new(0, 12) }, skip)
+new("UIStroke", { Color = Color3.fromRGB(200, 150, 255), Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, skip)
+local done = Instance.new("BindableEvent")
+skip.Activated:Connect(function() done:Fire() end)
+task.delay(6, function() done:Fire() end)
+done.Event:Wait()
+finished = true
+done:Destroy()
+
+for _, c in ipairs(crows) do
+	local a = math.random() * math.pi * 2
+	TweenService:Create(c.bird, TweenInfo.new(1 + math.random() * 0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = UDim2.new(0.5, math.cos(a) * vp.X, 0.5, math.sin(a) * vp.Y) }):Play()
+end
+task.wait(0.9)
+if bgGrad then bgGrad:Destroy() end
+TweenService:Create(bg, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+task.wait(0.55)
+gui:Destroy()
+
+-- ===== executor & profile helpers =====
+local function detectExecutor()
+	if identifyexecutor then
+		local ok, name, ver = pcall(identifyexecutor)
+		if ok and type(name) == "string" and name ~= "" then
+			return ver and tostring(ver) ~= "" and (name .. " (" .. tostring(ver) .. ")") or name
+		end
+	end
+	if getexecutorname then
+		local ok, name = pcall(getexecutorname)
+		if ok and type(name) == "string" and name ~= "" then return name end
+	end
+	return L("Unknown Executor", "منفذ غير معروف")
+end
+
+local function formatAccountAge(days)
+	days = math.max(0, tonumber(days) or 0)
+	local years = math.floor(days / 365)
+	local remDays = days % 365
+	if LANG == "ar" then
+		return string.format("%d يوم (%d سنة و %d يوم)", days, years, remDays)
+	end
+	return string.format("%d days (%dy %dd)", days, years, remDays)
+end
+
+local function formatMembership()
+	local m = tostring(lp.MembershipType)
+	if m:find("Premium") then return L("Roblox Premium", "اشتراك بريميوم") end
+	return L("Standard / Free", "عادي / مجاني")
+end
+
+-- ===== hub window =====
+local function loadWindUI()
+	for _, url in ipairs({
+		"https://github.com/Footagesus/WindUI/releases/latest/download/main.lua",
+		"https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua",
+	}) do
+		local ok, src = pcall(function() return game:HttpGet(url, true) end)
+		if not ok or type(src) ~= "string" or #src < 100 then
+			ok, src = pcall(function() return game:HttpGet(url) end)
+		end
+		if ok and type(src) == "string" and #src > 100 then
+			local f = loadstring(src)
+			if f then
+				local ok2, lib = pcall(f)
+				if ok2 and type(lib) == "table" then return lib end
+			end
+		end
+	end
+end
+local WindUI = loadWindUI()
+if not WindUI then warn("Nova hub: could not load WindUI") return end
+
+local function notifyHub(title, content, duration)
+	pcall(function()
+		WindUI:Notify({
+			Title = title or "Nova hub",
+			Content = content or "",
+			Duration = duration or 3,
+		})
+	end)
+end
+
+WindUI.TransparencyValue = 0.3
+local Window = WindUI:CreateWindow({
+	Title = "Nova hub 👑", Icon = "crown", Author = "Nova",
+	Folder = "NovaHub", Size = UDim2.fromOffset(560, 420),
+	Theme = "Dark", Transparent = true, Resizable = false,
+})
+pcall(function()
+	Window:EditOpenButton({
+		Title = "Nova hub 👑", Icon = "crown", CornerRadius = UDim.new(0, 0), StrokeThickness = 2, Draggable = true,
+		Color = ColorSequence.new(Color3.fromRGB(139, 43, 226), Color3.fromRGB(76, 29, 149)),
+	})
+end)
+
+local function squareOpen()
+	pcall(function()
+		local b = Window.OpenButtonMain.Button
+		for _, d in ipairs(b:GetDescendants()) do
+			if d:IsA("UICorner") then d.CornerRadius = UDim.new(0, 0) end
+		end
+		local c = b:FindFirstChildOfClass("UICorner")
+		if c then c.CornerRadius = UDim.new(0, 0) end
+	end)
+end
+squareOpen()
+
+local function purpleBorders()
+	pcall(function()
+		local main = Window.UIElements.Main
+		for _, d in ipairs(main:GetDescendants()) do
+			if d:IsA("TextButton") or d:IsA("ImageButton") then
+				local holder = d
+				if d.Parent and d.Parent:IsA("Frame") and d.Parent ~= main and d.AbsoluteSize.X >= d.Parent.AbsoluteSize.X - 2 then
+					holder = d.Parent
+				end
+				local st = holder:FindFirstChildOfClass("UIStroke")
+				if not st then
+					st = Instance.new("UIStroke")
+					st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+					st.Parent = holder
+				end
+				st.Color = PURPLE
+				st.Thickness = 2
+				st.Transparency = 0
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while Window and Window.UIElements and Window.UIElements.Main and Window.UIElements.Main.Parent do
+		purpleBorders()
+		squareOpen()
+		task.wait(1.5)
+	end
+end)
+
+local tab = Window:Tab({ Title = L("Main", "الرئيسية"), Icon = "sparkles" })
+tab:Paragraph({
+	Title = "Nova hub",
+	Desc = L("Welcome! Pick a feature below.", "أهلاً! اختر ميزة من الأسفل."),
+})
+
+local executorName = detectExecutor()
+local avatarUrl = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(lp.UserId) .. "&w=150&h=150"
+local profileSummary = table.concat({
+	L("Display Name: ", "اسم العرض: ") .. lp.DisplayName,
+	L("Username: @", "اليوزر: @") .. lp.Name,
+	L("User ID: ", "رقم الحساب: ") .. tostring(lp.UserId),
+	L("Account Age: ", "عمر الحساب: ") .. formatAccountAge(lp.AccountAge),
+	L("Executor: ", "المنفذ: ") .. executorName,
+	L("Membership: ", "العضوية: ") .. formatMembership(),
+}, "\n")
+
+local profilePara = tab:Paragraph({
+	Title = L("Account & Executor Info", "معلومات الحساب والمنفذ"),
+	Desc = profileSummary,
+})
+
+pcall(function()
+	local root = profilePara and (profilePara.UIElements and profilePara.UIElements.Main or profilePara.Frame or profilePara.Root)
+	if root and root:IsA("GuiObject") then
+		local card = new("Frame", {
+			Name = "NovaProfileCard",
+			Size = UDim2.new(1, 0, 0, 92),
+			BackgroundColor3 = CARD_BG,
+			BorderSizePixel = 0,
+			LayoutOrder = -1,
+		}, root.Parent)
+		new("UICorner", { CornerRadius = UDim.new(0, 12) }, card)
+		new("UIStroke", { Color = PURPLE, Thickness = 1.8 }, card)
+
+		local avatar = new("ImageLabel", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(12, 46),
+			Size = UDim2.fromOffset(68, 68),
+			BackgroundColor3 = DEEP,
+			BorderSizePixel = 0,
+			Image = avatarUrl,
+		}, card)
+		new("UICorner", { CornerRadius = UDim.new(1, 0) }, avatar)
+		new("UIStroke", { Color = Color3.fromRGB(210, 165, 255), Thickness = 2 }, avatar)
+
+		local infoText = new("TextLabel", {
+			Position = UDim2.fromOffset(92, 8),
+			Size = UDim2.new(1, -104, 1, -16),
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = WHITE,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextWrapped = true,
+			Text = table.concat({
+				lp.DisplayName .. " (@" .. lp.Name .. ")  |  ID: " .. tostring(lp.UserId),
+				L("Age: ", "العمر: ") .. formatAccountAge(lp.AccountAge) .. "  |  " .. formatMembership(),
+				L("Executor: ", "المنفذ: ") .. executorName .. "  |  Locale: " .. tostring(lp.LocaleId),
+			}, "\n"),
+		}, card)
+		infoText.Name = "InfoLabel"
+	end
+end)
+
+local cam = workspace.CurrentCamera
+tab:Slider({
+	Title = L("Camera FOV", "مجال الرؤية"),
+	Desc = L("Changes camera field of view (50 to 120).", "يغير زاوية رؤية الكاميرا من 50 إلى 120."),
+	Value = { Min = 50, Max = 120, Default = cam and cam.FieldOfView or 70 },
+	Callback = function(v)
+		if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = v end
+	end,
+})
+
+local savedShadows, muted = Lighting.GlobalShadows, {}
+tab:Toggle({
+	Title = L("FPS boost", "رفع الفريمات"),
+	Desc = L("Turns off shadows and particles on your screen.", "يطفئ الظلال والجسيمات على شاشتك."),
+	Default = false,
+	Callback = function(on)
+		if on then
+			Lighting.GlobalShadows = false
+			for _, o in ipairs(workspace:GetDescendants()) do
+				if (o:IsA("ParticleEmitter") or o:IsA("Trail")) and o.Enabled then
+					o.Enabled = false
+					table.insert(muted, o)
+				end
+			end
+		else
+			Lighting.GlobalShadows = savedShadows
+			for _, o in ipairs(muted) do if o.Parent then o.Enabled = true end end
+			table.clear(muted)
+		end
+	end,
+})
+
+local light = Lighting.Brightness
+tab:Toggle({
+	Title = L("Bright view", "رؤية مضيئة"),
+	Desc = L("Raises lighting brightness for clearer visibility.", "يرفع إضاءة المشهد لتوضيح الرؤية."),
+	Default = false,
+	Callback = function(on)
+		Lighting.Brightness = on and 3 or light
+	end,
+})
+
+-- ===== bomb hub features + auto-ready + delayed pass + pathfinding assist =====
+local BombState = {
+	autoReadyEnabled = false,
+	autoChaseEnabled = false,
+	assistEnabled = false,
+	assistLockedTarget = nil,
+	assistLockUntil = 0,
+	assistPathWaypoints = nil,
+	assistPathIndex = 1,
+	assistPathComputeAt = 0,
+	assistPathComputing = false,
+	assistLastGoal = nil,
+	autoTrackEnabled = false,
+	autoHoldEnabled = false,
+	autoHoldThreshold = 3,
+	delayedPassEnabled = false,
+	delayedPassThreshold = 3,
+	delayedPassActive = false,
+	delayedPassAnchor = nil,
+	delayedPassStartedAt = 0,
+	delayedPassLostBombAt = nil,
+	delayedPassLastSnap = 0,
+	hyperPassEnabled = false,
+	forceJumpEnabled = false,
+	forceJumpPower = 50,
+	espEnabled = false,
+	bombTimerEspEnabled = false,
+	espColorKey = "purple",
+	avoidBombEnabled = false,
+	avoidPausedBySelfBomb = false,
+	avoidRouteAngle = 0,
+	avoidRouteTimer = 0,
+	avoidRouteTurnSign = 1,
+	avoidWaypointOffset = Vector3.zero,
+	slowBombEnabled = false,
+	stickAboveEnabled = false,
+	antiAfkEnabled = false,
+	antiFlingEnabled = false,
+	cameraSpinBoostEnabled = false,
+	cameraSpinBoostSpeed = 5,
+	speedEnabled = false,
+	walkSpeed = 32,
+	savedWalkSpeed = 16,
+	savedAutoRotate = true,
+	targetMode = TARGET_NEAREST,
+	spinSpeed = 8,
+	stickPower = 65,
+	jumpLimitEnabled = false,
+	maxJumps = 2,
+	jumpsUsed = 0,
+	emergencyButtonShown = false,
+}
+
+local BombHitboxState = {
+	enabled = false,
+	range = 11,
+	cachedValues = {},
+	cachedAttrs = {},
+	cachedSizes = {},
+}
+
+UserInputService.InputChanged:Connect(function(input, processed)
+	if not BombState.cameraSpinBoostEnabled then return end
+	local isTouch = (input.UserInputType == Enum.UserInputType.Touch)
+	local isMouse = (input.UserInputType == Enum.UserInputType.MouseMovement)
+	if not isTouch and not isMouse then return end
+	if processed and isTouch then return end
+	if isMouse and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+
+	local curCam = workspace.CurrentCamera
+	if not curCam then return end
+
+	local delta = input.Delta
+	if delta.Magnitude < 0.05 then return end
+
+	local mult = math.clamp(tonumber(BombState.cameraSpinBoostSpeed) or 5, 1, 10) * 0.35
+	local yaw = -math.rad(delta.X * mult)
+	local pitch = -math.rad(delta.Y * mult * 0.75)
+
+	local focusPos = curCam.Focus.Position
+	local offset = curCam.CFrame.Position - focusPos
+	local rotCF = CFrame.Angles(0, yaw, 0) * (curCam.CFrame - curCam.CFrame.Position)
+	local rightAxis = rotCF.RightVector
+	local pitchCF = CFrame.fromAxisAngle(rightAxis, pitch)
+
+	local newOffset = pitchCF * (CFrame.Angles(0, yaw, 0) * offset)
+	local newPos = focusPos + newOffset
+	local lookDir = (focusPos - newPos)
+	if lookDir.Magnitude > 0.05 then
+		local upDot = lookDir.Unit:Dot(Vector3.yAxis)
+		if math.abs(upDot) < 0.985 then
+			curCam.CFrame = CFrame.lookAt(newPos, focusPos)
+		else
+			curCam.CFrame = CFrame.lookAt(focusPos - (CFrame.Angles(0, yaw, 0) * offset), focusPos)
+		end
+	end
+end)
+
+local READY_KEYWORDS = { "ready", "استعداد", "جاهز", "مستعد", "confirm ready" }
+local UNREADY_KEYWORDS = { "unready", "cancel", "إلغاء", "الغاء", "إلغاء الاستعداد", "الغاء الاستعداد", "✓", "✔" }
+local readyClickedButtons = setmetatable({}, { __mode = "k" })
+local READY_COOLDOWN_SECONDS = 1.5
+
+local function collectButtonText(btn)
+	local parts = { tostring(btn.Name or "") }
+	if btn:IsA("TextButton") then
+		table.insert(parts, tostring(btn.Text or ""))
+	end
+	for _, desc in ipairs(btn:GetDescendants()) do
+		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+			table.insert(parts, tostring(desc.Text or ""))
+		end
+	end
+	return string.lower(table.concat(parts, " "))
+end
+
+local function isReadyButton(btn)
+	if not (btn:IsA("TextButton") or btn:IsA("ImageButton")) then return false end
+	if not btn.Visible or not btn.Active then return false end
+	local combined = collectButtonText(btn)
+	for _, ukw in ipairs(UNREADY_KEYWORDS) do
+		if combined:find(string.lower(ukw), 1, true) then return false end
+	end
+	for _, kw in ipairs(READY_KEYWORDS) do
+		if combined:find(kw, 1, true) then return true end
+	end
+	return false
+end
+
+local function resetAutoReadyTracking() table.clear(readyClickedButtons) end
+
+local function triggerAutoReady()
+	if not BombState.autoReadyEnabled then return end
+	local now = os.clock()
+	local pg = lp:FindFirstChild("PlayerGui")
+	if not pg then return end
+	for _, guiObj in ipairs(pg:GetChildren()) do
+		if guiObj:IsA("ScreenGui") and guiObj.Enabled and guiObj.Name ~= "NovaHub_Intro" and guiObj.Name ~= "NovaBomb_Floating" and guiObj.Name ~= "NovaSkins" then
+			for _, desc in ipairs(guiObj:GetDescendants()) do
+				if isReadyButton(desc) then
+					local prevClick = readyClickedButtons[desc]
+					if not prevClick or (now - prevClick) >= READY_COOLDOWN_SECONDS then
+						readyClickedButtons[desc] = now
+						if firesignal then
+							pcall(function() firesignal(desc.MouseButton1Click) end)
+							pcall(function() firesignal(desc.Activated) end)
+						end
+						pcall(function() if desc.Activate then desc:Activate() end end)
+						return
+					end
+				end
+			end
+		end
+	end
+end
+
+local lastSafeCFrame = nil
+local lastRollbackTime = 0
+local targetHistory = {}
+
+local function extractNum(v, fallback)
+	if type(v) == "number" then return v end
+	if type(v) == "table" then return tonumber(v.Value or v.Default or v[1]) or fallback end
+	return tonumber(v) or fallback
+end
+
+local ARABIC_NUMBERS = {
+	["صفر"] = 0, ["واحد"] = 1, ["اثنان"] = 2, ["اثنين"] = 2, ["ثنين"] = 2,
+	["ثلاثة"] = 3, ["ثلاث"] = 3, ["اربعة"] = 4, ["أربعة"] = 4, ["اربع"] = 4, ["أربع"] = 4,
+	["خمسة"] = 5, ["خمس"] = 5, ["ستة"] = 6, ["ست"] = 6, ["سبعة"] = 7, ["سبع"] = 7,
+	["ثمانية"] = 8, ["ثمان"] = 8, ["تسعة"] = 9, ["تسع"] = 9, ["عشرة"] = 10, ["عشر"] = 10,
+}
+
+local function parseJumpCount(raw)
+	if type(raw) == "number" then return math.max(1, math.floor(raw)) end
+	local s = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local num = tonumber(s)
+	if num then return math.max(1, math.floor(num)) end
+	local normalized = s:gsub("[ًٌٍَُِّْ]", "")
+	if ARABIC_NUMBERS[normalized] then return math.max(1, math.floor(ARABIC_NUMBERS[normalized])) end
+	return 2
+end
+
+local ESP_COLOR_LIST = {
+	{ key = "blue",   label = L("Blue", "أزرق"),     color = Color3.fromRGB(50, 140, 255) },
+	{ key = "red",    label = L("Red", "أحمر"),      color = Color3.fromRGB(255, 65, 85) },
+	{ key = "purple", label = L("Purple", "بنفسجي"),  color = Color3.fromRGB(165, 85, 255) },
+	{ key = "green",  label = L("Green", "أخضر"),    color = Color3.fromRGB(60, 235, 120) },
+	{ key = "yellow", label = L("Yellow", "أصفر"),   color = Color3.fromRGB(255, 220, 60) },
+	{ key = "cyan",   label = L("Cyan", "سماوي"),     color = Color3.fromRGB(60, 235, 255) },
+	{ key = "orange", label = L("Orange", "برتقالي"), color = Color3.fromRGB(255, 145, 50) },
+	{ key = "white",  label = L("White", "أبيض"),    color = Color3.fromRGB(255, 255, 255) },
+}
+
+local function getEspColor()
+	for _, item in ipairs(ESP_COLOR_LIST) do
+		if item.key == BombState.espColorKey then return item.color end
+	end
+	return PURPLE
+end
+
+local function espLabelToKey(val)
+	local txt = type(val) == "table" and (val.Title or val[1]) or tostring(val or "")
+	for _, item in ipairs(ESP_COLOR_LIST) do
+		if item.label == txt or item.key == txt then return item.key end
+	end
+	return "purple"
+end
+
+local function getRoot(plr)
+	local char = plr and plr.Character
+	return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function getHum(plr)
+	local char = plr and plr.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function applyWalkSpeed(hum, speed)
+	if not hum then return end
+	pcall(function() hum.WalkSpeed = speed end)
+end
+
+local animBlockConn
+local function setRigAnimationsDisabled(disabled)
+	local char = lp.Character
+	local hum = getHum(lp)
+	if not char or not hum then return end
+	local animate = char:FindFirstChild("Animate")
+	if animate then
+		pcall(function() animate.Disabled = disabled end)
+		if animate:IsA("LocalScript") then pcall(function() animate.Enabled = not disabled end) end
+	end
+	local animator = hum:FindFirstChildOfClass("Animator")
+	if animator then
+		for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+			if disabled then pcall(function() track:Stop(0) end) end
+		end
+		if disabled and not animBlockConn then
+			animBlockConn = animator.AnimationPlayed:Connect(function(track)
+				if BombState.avoidBombEnabled and not BombState.avoidPausedBySelfBomb then
+					pcall(function() track:Stop(0) end)
+				end
+			end)
+		elseif not disabled and animBlockConn then
+			animBlockConn:Disconnect(); animBlockConn = nil
+		end
+	end
+end
+
+local speedPropConn
+local function bindSpeedGuard(char)
+	if speedPropConn then speedPropConn:Disconnect() speedPropConn = nil end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	if BombState.speedEnabled then applyWalkSpeed(hum, BombState.walkSpeed) end
+	if BombState.avoidBombEnabled and not BombState.avoidPausedBySelfBomb then setRigAnimationsDisabled(true) end
+	speedPropConn = hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+		if BombState.speedEnabled and hum.WalkSpeed ~= BombState.walkSpeed then applyWalkSpeed(hum, BombState.walkSpeed) end
+	end)
+end
+if lp.Character then task.spawn(bindSpeedGuard, lp.Character) end
+lp.CharacterAdded:Connect(function(char)
+	lastSafeCFrame = nil
+	BombState.delayedPassActive = false
+	BombState.delayedPassAnchor = nil
+	BombState.delayedPassLostBombAt = nil
+	BombState.delayedPassLastSnap = 0
+	BombState.assistPathWaypoints = nil
+	BombState.assistPathIndex = 1
+	BombState.assistPathComputeAt = 0
+	resetAutoReadyTracking()
+	task.spawn(bindSpeedGuard, char)
+end)
+
+local function isBombName(name)
+	local n = string.lower(tostring(name or ""))
+	return n == "bomb" or n == "time bomb" or n == "timebomb" or string.find(n, "bomb", 1, true) ~= nil
+end
+
+local function getBombTools(plr)
+	local found = {}
+	if not plr then return found end
+	for _, container in ipairs({ plr:FindFirstChildOfClass("Backpack"), plr.Character }) do
+		if container then
+			for _, item in ipairs(container:GetChildren()) do
+				if item:IsA("Tool") and isBombName(item.Name) then table.insert(found, item) end
+			end
+		end
+	end
+	return found
+end
+
+local function hasBombTool(plr) return #getBombTools(plr) > 0 end
+
+local BOMB_RANGE_KEYS = {
+	"dist", "range", "reach", "radius", "pass",
+	"maxdist", "maxrange", "hitbox", "hit", "touch", "studs",
+}
+
+local function isBombRangeKey(name)
+	local n = string.lower(tostring(name or ""))
+	for _, k in ipairs(BOMB_RANGE_KEYS) do
+		if string.find(n, k, 1, true) then return true end
+	end
+	return false
+end
+
+local function setBombRangeVisual(tool, studs, enabled)
+	local old = tool:FindFirstChild("NovaRangePreview")
+	if old then old:Destroy() end
+	if not enabled then return end
+	local anchor = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+	if not anchor then return end
+	local box = Instance.new("SelectionBox")
+	box.Name = "NovaRangePreview"
+	box.Adornee = anchor
+	box.Color3 = Color3.fromRGB(165, 85, 255)
+	box.LineThickness = 0.05
+	box.Parent = tool
+end
+
+local function applyBombRangeToTool(tool, rangeStuds, enabled)
+	if not (tool and tool:IsA("Tool")) then return end
+	local studs = math.clamp(tonumber(rangeStuds) or 11, 1, 11)
+	local scaleMult = 0.6 + (studs / 11) * 2.2
+
+	if not BombHitboxState.cachedAttrs[tool] then
+		BombHitboxState.cachedAttrs[tool] = {}
+		for attrName, attrVal in pairs(tool:GetAttributes()) do
+			if type(attrVal) == "number" and isBombRangeKey(attrName) then
+				BombHitboxState.cachedAttrs[tool][attrName] = attrVal
+			end
+		end
+	end
+	for attrName, origVal in pairs(BombHitboxState.cachedAttrs[tool]) do
+		pcall(function() tool:SetAttribute(attrName, enabled and studs or origVal) end)
+	end
+	for _, desc in ipairs(tool:GetDescendants()) do
+		if (desc:IsA("NumberValue") or desc:IsA("IntValue")) and isBombRangeKey(desc.Name) then
+			if BombHitboxState.cachedValues[desc] == nil then BombHitboxState.cachedValues[desc] = desc.Value end
+			pcall(function() desc.Value = enabled and studs or BombHitboxState.cachedValues[desc] end)
+		elseif desc:IsA("BasePart") then
+			if BombHitboxState.cachedSizes[desc] == nil then BombHitboxState.cachedSizes[desc] = desc.Size end
+			pcall(function()
+				local baseSize = BombHitboxState.cachedSizes[desc]
+				if enabled then
+					desc.Size = Vector3.new(
+						math.clamp(baseSize.X * scaleMult, 0.5, studs * 2.4),
+						math.clamp(baseSize.Y * scaleMult, 0.5, studs * 2.4),
+						math.clamp(baseSize.Z * scaleMult, 0.5, studs * 2.4)
+					)
+					desc.CanTouch = true
+					desc.Massless = true
+				else
+					desc.Size = baseSize
+				end
+			end)
+		end
+	end
+	setBombRangeVisual(tool, studs, enabled and isBombName(tool.Name))
+end
+
+local function applyLocalBombRange(rangeStuds)
+	local studs = math.clamp(tonumber(rangeStuds) or 11, 1, 11)
+	BombHitboxState.range = studs
+	for _, tool in ipairs(getBombTools(lp)) do
+		applyBombRangeToTool(tool, studs, BombHitboxState.enabled)
+	end
+end
+
+local bombArrivalConns = {}
+local function clearBombArrivalConns()
+	for _, conn in ipairs(bombArrivalConns) do pcall(function() conn:Disconnect() end) end
+	table.clear(bombArrivalConns)
+end
+
+local function watchContainerForBomb(container)
+	if not container then return end
+	for _, item in ipairs(container:GetChildren()) do
+		if item:IsA("Tool") and isBombName(item.Name) and BombHitboxState.enabled then
+			applyBombRangeToTool(item, BombHitboxState.range, true)
+		end
+	end
+	table.insert(bombArrivalConns, container.DescendantAdded:Connect(function(desc)
+		if desc:IsA("Tool") and isBombName(desc.Name) and BombHitboxState.enabled then
+			task.wait(0.05)
+			applyBombRangeToTool(desc, BombHitboxState.range, true)
+		end
+	end))
+end
+
+local function bindBombArrivalWatcher()
+	clearBombArrivalConns()
+	local bp = lp:FindFirstChildOfClass("Backpack") or lp:WaitForChild("Backpack", 5)
+	watchContainerForBomb(bp)
+	if lp.Character then watchContainerForBomb(lp.Character) end
+end
+bindBombArrivalWatcher()
+lp.CharacterAdded:Connect(function(char)
+	task.defer(function()
+		watchContainerForBomb(lp:FindFirstChildOfClass("Backpack"))
+		watchContainerForBomb(char)
+	end)
+end)
+
+local function getEffectiveBombReach(fallback)
+	if BombHitboxState.enabled then return math.clamp(tonumber(BombHitboxState.range) or 11, 1, 11) end
+	return fallback
+end
+
+local function hasWallBetween(originPos, targetPos)
+	local delta = targetPos - originPos
+	local dist = delta.Magnitude
+	if dist < 1.5 then return false end
+	local rayParams = RaycastParams.new()
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignore = {}
+	if lp.Character then table.insert(ignore, lp.Character) end
+	local fx = Workspace:FindFirstChild("NovaHub_FX")
+	if fx then table.insert(ignore, fx) end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character then table.insert(ignore, plr.Character) end
+	end
+	rayParams.FilterDescendantsInstances = ignore
+	for _, h in ipairs({ 0.4, 2.2 }) do
+		local hit = Workspace:Raycast(originPos + Vector3.new(0, h, 0), delta.Unit * dist, rayParams)
+		if hit and hit.Instance and hit.Instance.CanCollide then return true end
+	end
+	return false
+end
+
+local function requestAssistPath(startPos, goalPos)
+	if BombState.assistPathComputing then return end
+	BombState.assistPathComputing = true
+	task.spawn(function()
+		local ok, path = pcall(function()
+			local p = PathfindingService:CreatePath({ AgentRadius = 2.0, AgentHeight = 5.0, AgentCanJump = true, WaypointSpacing = 4.0 })
+			p:ComputeAsync(startPos, goalPos)
+			return p
+		end)
+		if ok and path and path.Status == Enum.PathStatus.Success then
+			local wps = path:GetWaypoints()
+			if wps and #wps >= 2 then
+				BombState.assistPathWaypoints = wps
+				BombState.assistPathIndex = 2
+			else
+				BombState.assistPathWaypoints = nil
+			end
+		else
+			BombState.assistPathWaypoints = nil
+		end
+		BombState.assistPathComputing = false
+	end)
+end
+
+local function getAssistMoveGoal(myRoot, assistRoot, now)
+	local origin, dest = myRoot.Position, assistRoot.Position
+	if not hasWallBetween(origin, dest) then
+		BombState.assistPathWaypoints = nil
+		return dest, false
+	end
+	local goalMoved = (BombState.assistLastGoal == nil) or ((BombState.assistLastGoal - dest).Magnitude > 8)
+	if (now - BombState.assistPathComputeAt) > 0.45 or goalMoved then
+		BombState.assistPathComputeAt = now
+		BombState.assistLastGoal = dest
+		requestAssistPath(origin, dest)
+	end
+	local wps = BombState.assistPathWaypoints
+	if wps and #wps >= 2 then
+		local idx = math.clamp(BombState.assistPathIndex or 2, 2, #wps)
+		local wp = wps[idx]
+		if wp then
+			if (Vector3.new(wp.Position.X, origin.Y, wp.Position.Z) - Vector3.new(origin.X, origin.Y, origin.Z)).Magnitude < 4.5 and idx < #wps then
+				idx += 1; BombState.assistPathIndex = idx; wp = wps[idx]
+			end
+			return wp.Position, (wp.Action == Enum.PathWaypointAction.Jump)
+		end
+	end
+	return dest, false
+end
+
+local function equipBombIfAvailable()
+	local hum, bp = getHum(lp), lp:FindFirstChildOfClass("Backpack")
+	if not hum or not bp then return end
+	local char = lp.Character
+	if char then
+		for _, item in ipairs(char:GetChildren()) do
+			if item:IsA("Tool") and isBombName(item.Name) then return end
+		end
+	end
+	for _, item in ipairs(bp:GetChildren()) do
+		if item:IsA("Tool") and isBombName(item.Name) then
+			pcall(function() hum:EquipTool(item) end)
+			return
+		end
+	end
+end
+
+local lastBombCycle, bombCycleToggle = 0, false
+local function cycleBombToolsLocally()
+	if not BombState.slowBombEnabled then return end
+	local now = os.clock()
+	if now - lastBombCycle < 0.16 then return end
+	local hum, char, bp = getHum(lp), lp.Character, lp:FindFirstChildOfClass("Backpack")
+	if not hum or not char or not bp then return end
+	local equippedBomb, backpackBomb
+	for _, item in ipairs(char:GetChildren()) do if item:IsA("Tool") and isBombName(item.Name) then equippedBomb = item break end end
+	for _, item in ipairs(bp:GetChildren()) do if item:IsA("Tool") and isBombName(item.Name) then backpackBomb = item break end end
+	if not equippedBomb and not backpackBomb then return end
+	lastBombCycle = now; bombCycleToggle = not bombCycleToggle
+	if bombCycleToggle and equippedBomb then pcall(function() hum:UnequipTools() end)
+	elseif backpackBomb then pcall(function() hum:EquipTool(backpackBomb) end)
+	elseif equippedBomb then pcall(function() hum:UnequipTools() end) end
+end
+
+local function getNearestPlayer()
+	local myRoot = getRoot(lp)
+	if not myRoot then return nil end
+	local best, bestDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local r, h = getRoot(plr), getHum(plr)
+			if r and h and h.Health > 0 then
+				local d = (r.Position - myRoot.Position).Magnitude
+				if d < bestDist then bestDist = d; best = plr end
+			end
+		end
+	end
+	return best
+end
+
+local function getSelectedTarget()
+	if BombState.targetMode == TARGET_NEAREST then return getNearestPlayer() end
+	local plr = Players:FindFirstChild(BombState.targetMode)
+	if plr and plr ~= lp then
+		local h = getHum(plr)
+		if h and h.Health > 0 then return plr end
+	end
+	return getNearestPlayer()
+end
+
+local function getAssistTarget(now)
+	if BombState.targetMode ~= TARGET_NEAREST then
+		local plr = Players:FindFirstChild(BombState.targetMode)
+		if plr and plr ~= lp then
+			local r, h = getRoot(plr), getHum(plr)
+			if r and h and h.Health > 0 then BombState.assistLockedTarget = plr; return plr end
+		end
+		return nil
+	end
+	local myRoot = getRoot(lp)
+	if not myRoot then return nil end
+	local locked = BombState.assistLockedTarget
+	if locked and locked.Parent == Players and locked ~= lp and now < BombState.assistLockUntil then
+		local r, h = getRoot(locked), getHum(locked)
+		if r and h and h.Health > 0 then return locked end
+	end
+	local best, bestDist = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local r, h = getRoot(plr), getHum(plr)
+			if r and h and h.Health > 0 then
+				local d = (r.Position - myRoot.Position).Magnitude
+				if d < bestDist then bestDist = d; best = plr end
+			end
+		end
+	end
+	if best then BombState.assistLockedTarget = best; BombState.assistLockUntil = now + 1.2 end
+	return best
+end
+
+local targetLabelToName = {}
+local function getPlayerNames()
+	table.clear(targetLabelToName)
+	local nearestLabel = L("Nearest player", "أقرب لاعب")
+	targetLabelToName[nearestLabel] = TARGET_NEAREST
+	local list = { nearestLabel }
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			targetLabelToName[plr.Name] = plr.Name
+			table.insert(list, plr.Name)
+		end
+	end
+	return list
+end
+
+local floatingGui = new("ScreenGui", {
+	Name = "NovaBomb_Floating", ResetOnSpawn = false, DisplayOrder = 2147483600,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, guiParent())
+
+local function createFloatingToggle(titleText, yOffset, getter, setter, onLabel, offLabel)
+	local activeLabel, inactiveLabel = onLabel or L("ON", "مشغل"), offLabel or L("OFF", "معطل")
+	local btn = new("TextButton", {
+		Size = UDim2.fromOffset(145, 42), Position = UDim2.new(0.5, -72, 0.16 + yOffset, 0),
+		BackgroundColor3 = CARD_BG, TextColor3 = WHITE, Font = Enum.Font.GothamBold, TextSize = 14,
+		Active = true, Draggable = true, Visible = false,
+	}, floatingGui)
+	new("UICorner", { CornerRadius = UDim.new(0, 10) }, btn)
+	new("UIStroke", { Color = PURPLE, Thickness = 1.6 }, btn)
+	local function refreshText()
+		local active = getter()
+		btn.Text = titleText .. ": " .. (active and activeLabel or inactiveLabel)
+		btn.BackgroundColor3 = active and PURPLE or CARD_BG
+	end
+	refreshText()
+	btn.MouseButton1Click:Connect(function() setter(not getter()); refreshText() end)
+	return btn, refreshText
+end
+
+local autoBtn, refreshAutoBtn = createFloatingToggle(L("Auto", "اوتو"), 0, function() return BombState.autoChaseEnabled end, function(v) BombState.autoChaseEnabled = v end)
+local assistBtn, refreshAssistBtn = createFloatingToggle("Assist", 0.32, function() return BombState.assistEnabled end, function(v) BombState.assistEnabled = v end, "ON", "OFF")
+local autoTrackBtn, refreshAutoTrackBtn = createFloatingToggle(L("Auto Track", "اوتو تراك"), 0.08, function() return BombState.autoTrackEnabled end, function(v) BombState.autoTrackEnabled = v end)
+local hyperBtn, refreshHyperBtn = createFloatingToggle(L("Hyper Pass", "حركات فائقة"), 0.16, function() return BombState.hyperPassEnabled end, function(v) BombState.hyperPassEnabled = v end)
+local autoHoldBtn, refreshAutoHoldBtn = createFloatingToggle(L("Auto Hold", "أوتو هولد"), 0.24, function() return BombState.autoHoldEnabled end, function(v) BombState.autoHoldEnabled = v end)
+
+local emergencyStopBtn = new("TextButton", {
+	Name = "NovaEmergencyStopBtn", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.72, 0),
+	Size = UDim2.fromOffset(192, 42), BackgroundColor3 = Color3.fromRGB(165, 25, 45), TextColor3 = WHITE,
+	Font = Enum.Font.GothamBold, TextSize = 14, Text = L("Emergency Stop All", "إيقاف كل شيء للطوارئ فقط"),
+	Active = true, Draggable = true, Visible = false, ZIndex = 25,
+}, floatingGui)
+new("UICorner", { CornerRadius = UDim.new(0, 10) }, emergencyStopBtn)
+new("UIStroke", { Color = Color3.fromRGB(255, 110, 130), Thickness = 2 }, emergencyStopBtn)
+
+local jumpCircleBtn = new("TextButton", {
+	Name = "NovaJumpCircle", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -26, 1, -110),
+	Size = UDim2.fromOffset(82, 82), BackgroundColor3 = PURPLE, TextColor3 = WHITE,
+	Font = Enum.Font.GothamBold, TextSize = 16, Text = L("Jump", "القفز"),
+	Active = true, Draggable = true, Visible = false, ZIndex = 20,
+}, floatingGui)
+new("UICorner", { CornerRadius = UDim.new(1, 0) }, jumpCircleBtn)
+new("UIStroke", { Color = Color3.fromRGB(220, 180, 255), Thickness = 2.5 }, jumpCircleBtn)
+
+local ProState = {
+	enabled = false,
+	mode = "hybrid",
+	aggression = "balanced",
+	autoQueue = true,
+	autoEquipBomb = true,
+	humanize = true,
+	strafeSign = 1,
+	strafeTimer = 0,
+	lastJumpAt = 0,
+	lastQueueClickAt = 0,
+	pathPoints = nil,
+	pathIndex = 2,
+	pathComputedAt = 0,
+	pathGoal = nil,
+	pathBusy = false,
+	lastMoveDir = Vector3.zero,
+}
+
+local DEFAULT_LOCK_ICON = "rbxasset://textures/MouseLockedCursor.png"
+local LOCK_PRESETS = {
+	{ label = L("Default Lock", "القفل الافتراضي"), id = DEFAULT_LOCK_ICON },
+	{ label = "Crosshair", id = "rbxassetid://10696045527" },
+	{ label = "Pink Crosshair", id = "rbxassetid://11716485793" },
+	{ label = "Red Dot", id = "rbxassetid://4048495272" },
+	{ label = "Purple Cursor", id = "rbxassetid://11754053008" },
+	{ label = "Sharingan", id = "rbxassetid://11770781108" },
+}
+local LockState = {
+	enabled = false,
+	alwaysShowCenter = true,
+	imageId = DEFAULT_LOCK_ICON,
+	customId = "",
+	size = 44,
+}
+
+local lockIndicatorGui = new("ScreenGui", {
+	Name = "NovaLock_IconGui", IgnoreGuiInset = true, ResetOnSpawn = false,
+	DisplayOrder = 2147483645, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, guiParent())
+
+local lockIndicatorImg = new("ImageLabel", {
+	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(LockState.size, LockState.size),
+	BackgroundTransparency = 1, Image = DEFAULT_LOCK_ICON, Visible = false,
+}, lockIndicatorGui)
+
+local function normalizeRobloxAssetId(raw)
+	local s = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "" then return DEFAULT_LOCK_ICON end
+	if s:find("rbxasset://", 1, true) or s:find("rbxassetid://", 1, true) then return s end
+	local digits = s:match("(%d+)")
+	if digits then return "rbxassetid://" .. digits end
+	return DEFAULT_LOCK_ICON
+end
+
+local function isLockActive()
+	if LockState.alwaysShowCenter then return true end
+	local locked = false
+	pcall(function()
+		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+			locked = true
+		end
+	end)
+	if not locked then
+		local curCam = workspace.CurrentCamera
+		local head = lp.Character and lp.Character:FindFirstChild("Head")
+		if curCam and head and (curCam.CFrame.Position - head.Position).Magnitude < 1.5 then
+			locked = true
+		end
+	end
+	return locked
+end
+
+local function applyLockIcon()
+	local asset = (LockState.customId ~= "" and normalizeRobloxAssetId(LockState.customId)) or LockState.imageId
+	local mouse = lp:GetMouse()
+	if LockState.enabled then
+		if mouse then pcall(function() mouse.Icon = asset end) end
+		lockIndicatorImg.Image = asset
+		lockIndicatorImg.Size = UDim2.fromOffset(LockState.size, LockState.size)
+		lockIndicatorImg.Position = UDim2.fromScale(0.5, 0.5)
+		lockIndicatorImg.Visible = isLockActive()
+	else
+		lockIndicatorImg.Visible = false
+		if mouse then pcall(function() mouse.Icon = "" end) end
+	end
+end
+
+local function resetLockIcon()
+	LockState.imageId = DEFAULT_LOCK_ICON
+	LockState.customId = ""
+	local mouse = lp:GetMouse()
+	if mouse then pcall(function() mouse.Icon = "" end) end
+	lockIndicatorImg.Image = DEFAULT_LOCK_ICON
+	lockIndicatorImg.Visible = LockState.enabled and isLockActive()
+	notifyHub("Nova hub", L("Lock icon reset to default", "تمت إعادة ضبط صورة القفل للوضع الافتراضي"), 2)
+end
+
+pcall(function()
+	RunService:BindToRenderStep("NovaLockRenderSync", Enum.RenderPriority.Camera.Value + 1, function()
+		if LockState.enabled then applyLockIcon() end
+	end)
+end)
+
+local emergencyToggleObj, syncEmergencyUI
+local function triggerEmergencyStopAll()
+	for k in pairs(BombState) do
+		if type(BombState[k]) == "boolean" and k ~= "emergencyButtonShown" then BombState[k] = false end
+	end
+	ProState.enabled = false
+	LockState.enabled = false
+	resetLockIcon()
+	BombHitboxState.enabled = false
+	applyLocalBombRange(BombHitboxState.range)
+	autoBtn.Visible = false; assistBtn.Visible = false; autoTrackBtn.Visible = false; hyperBtn.Visible = false; autoHoldBtn.Visible = false; jumpCircleBtn.Visible = false
+	refreshAutoBtn(); refreshAssistBtn(); refreshAutoTrackBtn(); refreshHyperBtn(); refreshAutoHoldBtn()
+	setRigAnimationsDisabled(false)
+	local hum = getHum(lp)
+	if hum then pcall(function() hum.AutoRotate = BombState.savedAutoRotate; hum.WalkSpeed = BombState.savedWalkSpeed > 0 and BombState.savedWalkSpeed or 16; hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end) end
+	if syncEmergencyUI then syncEmergencyUI() end
+	notifyHub("Nova hub", L("Emergency stop: all features disabled", "تم إيقاف كل الحركات والميزات للطوارئ"), 3)
+end
+emergencyStopBtn.MouseButton1Click:Connect(triggerEmergencyStopAll)
+
+local lastForceJumpTime = 0
+local function triggerForceJump()
+	if not BombState.forceJumpEnabled then return end
+	local now = os.clock()
+	if now - lastForceJumpTime < 0.16 then return end
+	lastForceJumpTime = now
+	local hum, root = getHum(lp), getRoot(lp)
+	if not hum or not root then return end
+	local power = math.max(1, extractNum(BombState.forceJumpPower, 50))
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true); hum.UseJumpPower = true; hum.JumpPower = power; hum:ChangeState(Enum.HumanoidStateType.Jumping); hum.Jump = true end)
+	local vel = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(vel.X, power, vel.Z)
+end
+jumpCircleBtn.MouseButton1Click:Connect(triggerForceJump)
+
+local espObjects = {}
+local function clearESP()
+	for obj, pack in pairs(espObjects) do
+		pcall(function() if pack.highlight then pack.highlight:Destroy() end; if pack.billboard then pack.billboard:Destroy() end end)
+		espObjects[obj] = nil
+	end
+end
+
+local function parseTimerNumberFromText(txt)
+	local s = tostring(txt or "")
+	if s == "" then return nil end
+	local num = tonumber(s:match("^%s*(%d+%.?%d*)%s*$"))
+	if num then return num end
+	local lower = string.lower(s)
+	if lower:find("bomb", 1, true) or lower:find("timer", 1, true) or lower:find("time", 1, true) then
+		local m = s:match("(%d+%.?%d*)")
+		if m then return tonumber(m) end
+	end
+	return nil
+end
+
+local function readBombTimerValue(tool, handle)
+	for _, rootObj in ipairs({ tool, handle, tool and tool.Parent }) do
+		if rootObj then
+			for attrName, attrVal in pairs(rootObj:GetAttributes()) do
+				local k = string.lower(tostring(attrName))
+				if k:find("time", 1, true) or k:find("timer", 1, true) or k:find("count", 1, true) or k:find("fuse", 1, true) or k:find("bomb", 1, true) then
+					local n = tonumber(attrVal)
+					if n then return n end
+				end
+			end
+			for _, d in ipairs(rootObj:GetDescendants()) do
+				if d.Name ~= "NovaBombTimer_BB" and d.Name ~= "BombESP_BB" and d.Name ~= "NovaExplodedFX_BB" then
+					if d:IsA("NumberValue") or d:IsA("IntValue") then
+						local k = string.lower(d.Name)
+						if k:find("time", 1, true) or k:find("timer", 1, true) or k:find("count", 1, true) or k:find("fuse", 1, true) or k:find("left", 1, true) then
+							local n = tonumber(d.Value)
+							if n then return n end
+						end
+					elseif d:IsA("TextLabel") then
+						local n = parseTimerNumberFromText(d.Text)
+						if n then return n end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function getActiveBombTimerForSelf()
+	local bestTimer
+	for _, tool in ipairs(getBombTools(lp)) do
+		local handle = tool:FindFirstChild("Handle") or tool:FindFirstChildWhichIsA("BasePart")
+		local tVal = readBombTimerValue(tool, handle)
+		if tVal ~= nil and (bestTimer == nil or tVal < bestTimer) then bestTimer = tVal end
+	end
+	return bestTimer
+end
+
+local function getTimerColor(num)
+	if num == nil then return getEspColor() end
+	if num >= 8 then return Color3.fromRGB(50, 235, 115) elseif num <= 4 then return Color3.fromRGB(255, 55, 75) else return Color3.fromRGB(255, 210, 55) end
+end
+
+local function playExplodedFlyAnimation(pos)
+	if not pos then return end
+	local anchor = new("Part", { Name = "NovaExplodedAnchor", Size = Vector3.new(0.2, 0.2, 0.2), Position = pos + Vector3.new(0, 4.2, 0), Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, Transparency = 1 }, Workspace)
+	local bb = new("BillboardGui", { Name = "NovaExplodedFX_BB", Adornee = anchor, Size = UDim2.fromOffset(220, 74), AlwaysOnTop = true }, floatingGui)
+	local holder = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, bb)
+	local scale = new("UIScale", { Scale = 0.7 }, holder)
+	local lbl = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 26, TextColor3 = Color3.fromRGB(255, 80, 60), TextStrokeColor3 = Color3.fromRGB(25, 5, 10), TextStrokeTransparency = 0.1, Text = L("💥 EXPLODED", "💥 تم الانفجار") }, holder)
+	TweenService:Create(scale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.35 }):Play()
+	task.delay(0.18, function()
+		if not anchor or not anchor.Parent then return end
+		TweenService:Create(anchor, TweenInfo.new(1.05, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), { Position = anchor.Position + Vector3.new(math.random(-8, 8), 14, 0) }):Play()
+		TweenService:Create(lbl, TweenInfo.new(1.05), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
+	Debris:AddItem(anchor, 1.35)
+	task.delay(1.36, function() pcall(function() if bb then bb:Destroy() end end) end)
+end
+
+local timerEspObjects = {}
+local function clearTimerESP()
+	for obj, pack in pairs(timerEspObjects) do pcall(function() if pack.billboard then pack.billboard:Destroy() end end); timerEspObjects[obj] = nil end
+end
+
+local function syncBombTimerESP()
+	if not BombState.bombTimerEspEnabled then clearTimerESP() return end
+	local activeSet = {}
+	for _, inst in ipairs(Workspace:GetDescendants()) do
+		if inst:IsA("Tool") and isBombName(inst.Name) then
+			local handle = inst:FindFirstChild("Handle") or inst:FindFirstChildWhichIsA("BasePart")
+			if handle then
+				activeSet[inst] = true
+				local pack = timerEspObjects[inst]
+				if not pack then
+					local bb = new("BillboardGui", { Name = "NovaBombTimer_BB", Adornee = handle, Size = UDim2.fromOffset(185, 68), StudsOffset = Vector3.new(0, 4.6, 0), AlwaysOnTop = true }, floatingGui)
+					local warnLbl = new("TextLabel", { Size = UDim2.new(1, 0, 0.42, 0), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = Color3.fromRGB(255, 55, 75), Text = L("NEAR EXPLOSION", "قريب الانفجار"), Visible = false }, bb)
+					local numLbl = new("TextLabel", { Size = UDim2.new(1, 0, 0.58, 0), Position = UDim2.fromScale(0, 0.42), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 25, TextColor3 = WHITE, Text = "--" }, bb)
+					pack = { billboard = bb, warnLabel = warnLbl, numLabel = numLbl, lastPos = handle.Position, lastTimer = nil, explodedTriggered = false }
+					timerEspObjects[inst] = pack
+				else
+					pack.billboard.Adornee = handle; pack.lastPos = handle.Position
+				end
+				local timerVal = readBombTimerValue(inst, handle)
+				if timerVal ~= nil then pack.lastTimer = timerVal end
+				if timerVal ~= nil and timerVal <= 0 and not pack.explodedTriggered then
+					pack.explodedTriggered = true; pcall(function() pack.billboard:Destroy() end); playExplodedFlyAnimation(pack.lastPos)
+				else
+					pack.warnLabel.Visible = (timerVal ~= nil and timerVal > 0 and timerVal <= 4)
+					pack.numLabel.TextColor3 = getTimerColor(timerVal)
+					pack.numLabel.Text = timerVal ~= nil and tostring(math.floor(timerVal + 0.5)) or "?"
+				end
+			end
+		end
+	end
+	for inst, pack in pairs(timerEspObjects) do
+		if not activeSet[inst] or not inst.Parent then
+			local shouldExplode = (not pack.explodedTriggered) and (pack.lastTimer ~= nil and pack.lastTimer <= 2)
+			local lastPos = pack.lastPos
+			timerEspObjects[inst] = nil
+			pcall(function() if pack.billboard then pack.billboard:Destroy() end end)
+			if shouldExplode and lastPos then playExplodedFlyAnimation(lastPos) end
+		end
+	end
+end
+
+local function syncBombESP()
+	if not BombState.espEnabled then clearESP() return end
+	local color, activeSet = getEspColor(), {}
+	for _, inst in ipairs(Workspace:GetDescendants()) do
+		if inst:IsA("Tool") and isBombName(inst.Name) then
+			local handle = inst:FindFirstChild("Handle") or inst:FindFirstChildWhichIsA("BasePart")
+			if handle then
+				activeSet[inst] = true
+				if not espObjects[inst] then
+					local hl = new("Highlight", { Name = "BombESP_HL", Adornee = inst, FillColor = color, OutlineColor = color, FillTransparency = 0.45 }, floatingGui)
+					local bb = new("BillboardGui", { Name = "BombESP_BB", Adornee = handle, Size = UDim2.fromOffset(120, 28), StudsOffset = Vector3.new(0, 2.5, 0), AlwaysOnTop = true }, floatingGui)
+					local lbl = new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = color, Text = inst.Name }, bb)
+					espObjects[inst] = { highlight = hl, billboard = bb, label = lbl }
+				else
+					espObjects[inst].highlight.FillColor = color; espObjects[inst].highlight.OutlineColor = color; espObjects[inst].label.TextColor3 = color
+				end
+			end
+		end
+	end
+	for inst, pack in pairs(espObjects) do
+		if not activeSet[inst] or not inst.Parent then
+			espObjects[inst] = nil
+			pcall(function() if pack.highlight then pack.highlight:Destroy() end; if pack.billboard then pack.billboard:Destroy() end end)
+		end
+	end
+end
+
+local FeaturesTab = Window:Tab({ Title = L("Features ✨", "مميزات ✨"), Icon = "sparkles" })
+FeaturesTab:Paragraph({ Title = L("Warning", "تحذير"), Desc = L("Any of these features can get you permanently banned from the game.", "كل هذا ممكن يسبب لك طرد نهائيا من الماب.") })
+
+emergencyToggleObj = FeaturesTab:Toggle({
+	Title = L("Emergency stop", "إيقاف الطوارئ"),
+	Desc = L("Shows an on-screen button to disable all movement and hub features immediately.", "يظهر زر إيقاف كل شيء للطوارئ فقط."),
+	Default = false,
+	Callback = function(Value) BombState.emergencyButtonShown = Value; emergencyStopBtn.Visible = Value end,
+})
+syncEmergencyUI = function()
+	emergencyStopBtn.Visible = BombState.emergencyButtonShown
+	pcall(function() if emergencyToggleObj and emergencyToggleObj.Set then emergencyToggleObj:Set(BombState.emergencyButtonShown) end end)
+end
+
+FeaturesTab:Toggle({
+	Title = L("Auto ready", "استعداد تلقائي"),
+	Default = false,
+	Callback = function(Value) BombState.autoReadyEnabled = Value; if Value then resetAutoReadyTracking(); triggerAutoReady() end end,
+})
+
+local TargetDropdown = FeaturesTab:Dropdown({
+	Title = L("Select player", "اختيار اللاعب"),
+	Values = getPlayerNames(),
+	Value = L("Nearest player", "أقرب لاعب"),
+	Callback = function(v)
+		local labelVal = type(v) == "table" and (v.Title or v[1]) or tostring(v or "")
+		BombState.targetMode = targetLabelToName[labelVal] or TARGET_NEAREST
+	end,
+})
+FeaturesTab:Button({ Title = L("Refresh players", "تحديث اللاعبين"), Callback = function() pcall(function() TargetDropdown:Refresh(getPlayerNames()) end) end })
+
+FeaturesTab:Toggle({ Title = L("Delayed bomb pass", "إعطاء القنبلة بشكل متأخر"), Default = false, Callback = function(v) BombState.delayedPassEnabled = v end })
+FeaturesTab:Input({ Title = L("Delayed pass timer", "رقم إعطاء القنبلة المتأخر"), Value = "3", Callback = function(v) BombState.delayedPassThreshold = math.max(0, math.floor(extractNum(v, 3))) end })
+FeaturesTab:Toggle({ Title = L("Auto Hold", "أوتو هولد"), Default = false, Callback = function(v) BombState.autoHoldEnabled = v; autoHoldBtn.Visible = v; if v then equipBombIfAvailable() end; refreshAutoHoldBtn() end })
+FeaturesTab:Slider({ Title = L("Auto Hold timer (slider)", "عداد أوتو هولد (شريط)"), Value = { Min = 0, Max = 30, Default = 3 }, Callback = function(v) BombState.autoHoldThreshold = math.max(0, math.floor(extractNum(v, 3))) end })
+FeaturesTab:Input({ Title = L("Auto Hold timer (input)", "عداد أوتو هولد (كتابة)"), Value = "3", Callback = function(v) BombState.autoHoldThreshold = math.max(0, math.floor(extractNum(v, 3))) end })
+FeaturesTab:Toggle({ Title = L("Hyper bomb pass", "حركات فائقة لإعطاء القنبلة"), Default = false, Callback = function(v) BombState.hyperPassEnabled = v; hyperBtn.Visible = v; refreshHyperBtn() end })
+FeaturesTab:Toggle({ Title = L("Auto", "اوتو"), Default = false, Callback = function(v) autoBtn.Visible = v; if not v then BombState.autoChaseEnabled = false end; refreshAutoBtn() end })
+FeaturesTab:Toggle({ Title = "Assist", Default = false, Callback = function(v) assistBtn.Visible = v; if not v then BombState.assistEnabled = false end; refreshAssistBtn() end })
+FeaturesTab:Toggle({ Title = L("Auto Track", "اوتو تراك"), Default = false, Callback = function(v) autoTrackBtn.Visible = v; if not v then BombState.autoTrackEnabled = false end; refreshAutoTrackBtn() end })
+FeaturesTab:Toggle({ Title = L("Jump", "القفز"), Default = false, Callback = function(v) BombState.forceJumpEnabled = v; jumpCircleBtn.Visible = v end })
+FeaturesTab:Slider({ Title = L("Jump button power slider", "شريط قوة القفز"), Value = { Min = 20, Max = 200, Default = 50 }, Callback = function(v) BombState.forceJumpPower = math.max(1, extractNum(v, 50)) end })
+FeaturesTab:Input({ Title = L("Jump button power input", "قوة القفز يدوية"), Value = "50", Callback = function(v) BombState.forceJumpPower = math.max(1, extractNum(v, 50)) end })
+FeaturesTab:Slider({ Title = L("Spin speed", "سرعة اللف"), Value = { Min = 1, Max = 30, Default = 8 }, Callback = function(v) BombState.spinSpeed = extractNum(v, 8) end })
+FeaturesTab:Slider({ Title = L("Stick power", "قوة الالتصاق"), Value = { Min = 10, Max = 150, Default = 65 }, Callback = function(v) BombState.stickPower = extractNum(v, 65) end })
+FeaturesTab:Toggle({ Title = L("Bomb ESP", "ESP للقنبلة"), Default = false, Callback = function(v) BombState.espEnabled = v; syncBombESP() end })
+FeaturesTab:Toggle({ Title = L("Bomb timer ESP", "توضيح عداد القنبلة"), Default = false, Callback = function(v) BombState.bombTimerEspEnabled = v; syncBombTimerESP() end })
+
+local espDropdownValues = {}
+for _, item in ipairs(ESP_COLOR_LIST) do table.insert(espDropdownValues, item.label) end
+FeaturesTab:Dropdown({ Title = L("ESP color", "لون ESP"), Values = espDropdownValues, Value = L("Purple", "بنفسجي"), Callback = function(v) BombState.espColorKey = espLabelToKey(v); syncBombESP() end })
+FeaturesTab:Toggle({ Title = L("Avoid bomb", "تفادي القنبلة"), Default = false, Callback = function(v) BombState.avoidBombEnabled = v; setRigAnimationsDisabled(v and not hasBombTool(lp)) end })
+FeaturesTab:Toggle({ Title = L("Slow bomb timer", "تبطيء عد القنبلة"), Default = false, Callback = function(v) BombState.slowBombEnabled = v end })
+FeaturesTab:Toggle({ Title = L("Stick above target", "التصاق فوق الخصم"), Default = false, Callback = function(v) BombState.stickAboveEnabled = v end })
+FeaturesTab:Toggle({ Title = L("Anti-fling", "مضاد السقوط والانقلاب"), Default = false, Callback = function(v) BombState.antiFlingEnabled = v; if v and getRoot(lp) then lastSafeCFrame = getRoot(lp).CFrame end end })
+FeaturesTab:Toggle({ Title = L("Anti-AFK", "منع الطرد بسبب الخمول"), Default = false, Callback = function(v) BombState.antiAfkEnabled = v end })
+lp.Idled:Connect(function() if BombState.antiAfkEnabled then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)
+
+local SpeedSection = FeaturesTab:Section({ Title = L("Speed", "السرعة") })
+SpeedSection:Toggle({ Title = L("Enable speed", "تفعيل السرعة"), Default = false, Callback = function(v) BombState.speedEnabled = v; if v then applyWalkSpeed(getHum(lp), BombState.walkSpeed) end end })
+SpeedSection:Slider({ Title = L("Speed amount", "مقدار السرعة"), Value = { Min = 16, Max = 150, Default = 32 }, Callback = function(v) BombState.walkSpeed = math.max(1, extractNum(v, 32)); if BombState.speedEnabled then applyWalkSpeed(getHum(lp), BombState.walkSpeed) end end })
+SpeedSection:Input({ Title = L("Manual speed", "سرعة يدوية"), Value = "32", Callback = function(v) BombState.walkSpeed = math.max(1, extractNum(v, 32)); if BombState.speedEnabled then applyWalkSpeed(getHum(lp), BombState.walkSpeed) end end })
+
+local JumpSection = FeaturesTab:Section({ Title = L("Jump", "القفز") })
+JumpSection:Toggle({ Title = L("Multi-jump", "القفز مرتين"), Default = false, Callback = function(v) BombState.jumpLimitEnabled = v; BombState.jumpsUsed = 0 end })
+JumpSection:Input({ Title = L("Jump count", "عدد القفزات"), Value = "2", Callback = function(v) BombState.maxJumps = parseJumpCount(v); BombState.jumpsUsed = 0 end })
+
+local CameraTab = Window:Tab({ Title = L("Camera", "الكاميرا"), Icon = "camera" })
+CameraTab:Toggle({ Title = L("Boost camera movement", "تسريع حركة الكاميرا"), Default = false, Callback = function(v) BombState.cameraSpinBoostEnabled = v end })
+CameraTab:Slider({ Title = L("Camera speed (slider)", "سرعة حركة الكاميرا (شريط)"), Value = { Min = 1, Max = 10, Default = 5 }, Callback = function(v) BombState.cameraSpinBoostSpeed = math.clamp(math.floor(extractNum(v, 5)), 1, 10) end })
+CameraTab:Input({ Title = L("Camera speed (input)", "سرعة حركة الكاميرا (كتابة)"), Value = "5", Callback = function(v) BombState.cameraSpinBoostSpeed = math.clamp(math.floor(extractNum(v, 5)), 1, 10) end })
+
+local jumpConn, stateConn
+local function bindJumpLimiter(char)
+	if jumpConn then jumpConn:Disconnect() end
+	if stateConn then stateConn:Disconnect() end
+	local hum = char:WaitForChild("Humanoid", 5)
+	if not hum then return end
+	BombState.jumpsUsed = 0
+	stateConn = hum.StateChanged:Connect(function(_, newState)
+		if newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Seated then
+			BombState.jumpsUsed = 0
+			if BombState.jumpLimitEnabled then hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end
+		end
+	end)
+	jumpConn = UserInputService.JumpRequest:Connect(function()
+		if not BombState.jumpLimitEnabled then return end
+		local root = getRoot(lp)
+		if not root then return end
+		if BombState.jumpsUsed == 0 then BombState.jumpsUsed = 1
+		elseif BombState.jumpsUsed < BombState.maxJumps then
+			BombState.jumpsUsed += 1
+			root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, math.max(hum.JumpPower, 50), root.AssemblyLinearVelocity.Z)
+		else
+			hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+		end
+	end)
+end
+if lp.Character then bindJumpLimiter(lp.Character) end
+lp.CharacterAdded:Connect(bindJumpLimiter)
+
+local WinsState = { amount = nil, overheadEnabled = false }
+local WinsTab = Window:Tab({ Title = L("Wins / Trophies", "الوينز - الكؤوس"), Icon = "trophy" })
+WinsTab:Input({ Title = L("Wins / trophies (digits only)", "عدد الكؤوس / الوينز (أرقام فقط)"), Value = "", Placeholder = "100", Callback = function(v) local c = tostring(v or ""):gsub("%D", ""); WinsState.amount = c ~= "" and tonumber(c) or nil end })
+WinsTab:Button({
+	Title = L("Add wins", "زيد الكؤوس"),
+	Callback = function()
+		if WinsState.amount == nil then return end
+		local char = lp.Character
+		local head = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+		if head then
+			local old = head:FindFirstChild("NovaTrophyOverhead"); if old then old:Destroy() end
+			local bb = new("BillboardGui", { Name = "NovaTrophyOverhead", Adornee = head, Size = UDim2.fromOffset(180, 46), StudsOffset = Vector3.new(0, 3.2, 0), AlwaysOnTop = true }, head)
+			new("TextLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 24, TextColor3 = WHITE, Text = "🏆 " .. tostring(WinsState.amount) }, bb)
+		end
+		notifyHub("Nova hub", "🏆 " .. tostring(WinsState.amount), 3)
+	end,
+})
+
+local HitboxTab = Window:Tab({ Title = L("Hitbox", "هيت بوكس"), Icon = "box" })
+HitboxTab:Toggle({
+	Title = L("Enable bomb range", "تفعيل مسافة القنبلة"),
+	Default = false,
+	Callback = function(Value) BombHitboxState.enabled = Value; applyLocalBombRange(BombHitboxState.range) end,
+})
+HitboxTab:Slider({
+	Title = L("Bomb range (1 - 11)", "مسافة القنبلة (1 - 11)"),
+	Value = { Min = 1, Max = 11, Default = 11 },
+	Callback = function(Value) BombHitboxState.range = math.clamp(extractNum(Value, 11), 1, 11); if BombHitboxState.enabled then applyLocalBombRange(BombHitboxState.range) end end,
+})
+HitboxTab:Button({
+	Title = L("Run hitbox script", "تفعيل سكربت هيت بوكس"),
+	Callback = function()
+		task.spawn(function()
+			pcall(function() loadstring(game:HttpGet("https://plainraw.com/raw/64640f19df55"))() end)
+		end)
+	end,
+})
+
+local SongsTab = Window:Tab({ Title = L("Songs", "الأغاني"), Icon = "music" })
+SongsTab:Button({
+	Title = L("Run songs script", "تفعيل سكربت الأغاني"),
+	Callback = function()
+		task.spawn(function()
+			local ok, body = pcall(function() return game:HttpGet("https://raw.githubusercontent.com/adamshady247-pixel/XQ-/refs/heads/main/%D9%84%D9%84%D8%A3%D8%BA%D8%A7%D9%86%D9%8A", true) end)
+			if ok and type(body) == "string" and #body > 0 then
+				local fn = loadstring(body)
+				if fn then pcall(fn) end
+			end
+		end)
+	end,
+})
+
+local SkinsTab = Window:Tab({ Title = L("Skins", "مغير السكنات"), Icon = "shirt" })
+local headlessLocalEnabled = false
+local function setLocalHeadless(enabled)
+	headlessLocalEnabled = enabled
+	local head = lp.Character and lp.Character:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then pcall(function() head.LocalTransparencyModifier = enabled and 1 or 0; head.Transparency = enabled and 1 or 0 end) end
+end
+SkinsTab:Button({ Title = L("Headless (Local only)", "إخفاء الرأس / Headless (محلي)"), Callback = function() setLocalHeadless(not headlessLocalEnabled) end })
+SkinsTab:Button({
+	Title = L("Core Blocks / Korblox (Local only)", "Core Blocks / Korblox (محلي)"),
+	Callback = function()
+		local hum = getHum(lp)
+		if hum then pcall(function() local d = hum:GetAppliedDescription(); d.RightLeg = 139610216; hum:ApplyDescription(d) end) end
+	end,
+})
+
+local EMOTES = {
+	{ name = "رقصة الهيب هوب", en = "Hip Hop Dance", id = "rbxassetid://10214311282" },
+	{ name = "رقصة البريك", en = "Breakdance", id = "rbxassetid://10714340543" },
+	{ name = "رقصة التلويح", en = "Wave", id = "rbxassetid://507770239" },
+}
+local EmoteState = { selectedId = EMOTES[1].id, customId = "", activeTrack = nil }
+local EmotesTab = Window:Tab({ Title = L("Emotes", "الرقصات"), Icon = "music" })
+local emoteLabels = {}
+for _, e in ipairs(EMOTES) do table.insert(emoteLabels, L(e.en, e.name)) end
+EmotesTab:Dropdown({ Title = L("Choose dance", "اختيار رقصة"), Values = emoteLabels, Value = emoteLabels[1], Callback = function(v)
+	local txt = type(v) == "table" and (v.Title or v[1]) or tostring(v or "")
+	for _, e in ipairs(EMOTES) do if L(e.en, e.name) == txt then EmoteState.selectedId = e.id end end
+end })
+EmotesTab:Input({ Title = L("Custom animation ID", "معرف رقصة مخصص"), Value = "", Callback = function(v) EmoteState.customId = tostring(v or "") end })
+EmotesTab:Button({
+	Title = L("Activate", "تفعيل"),
+	Callback = function()
+		local hum = getHum(lp)
+		if not hum then return end
+		if EmoteState.activeTrack then pcall(function() EmoteState.activeTrack:Stop() end) end
+		local anim = Instance.new("Animation")
+		anim.AnimationId = (EmoteState.customId ~= "" and EmoteState.customId) or EmoteState.selectedId
+		local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
+		local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
+		if ok and track then track.Looped = true; track:Play(); EmoteState.activeTrack = track end
+	end,
+})
+EmotesTab:Button({ Title = L("Stop dance", "إيقاف الرقصة"), Callback = function() if EmoteState.activeTrack then pcall(function() EmoteState.activeTrack:Stop() end) end end })
+
+local FXF = new("Folder", { Name = "NovaHub_FX" }, workspace)
+local fxTab = Window:Tab({ Title = L("Effects", "افكتات"), Icon = "wand-sparkles" })
+local effectsEnabled = false
+local deathFXConns = {}
+
+local function spawnNovaEffectAt(pos, big)
+	if not pos then return end
+	local startSize = big and Vector3.new(3, 3, 3) or Vector3.new(1.6, 1.6, 1.6)
+	local endSize = big and Vector3.new(22, 22, 22) or Vector3.new(12, 12, 12)
+	local p = new("Part", {
+		Shape = Enum.PartType.Ball, Size = startSize, Color = PURPLE,
+		Material = Enum.Material.Neon, Anchored = true, CanCollide = false,
+		CanQuery = false, CanTouch = false, Position = pos + Vector3.new(0, 2, 0),
+	}, FXF)
+	TweenService:Create(p, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = endSize, Transparency = 1,
+	}):Play()
+	Debris:AddItem(p, 0.85)
+end
+
+local function hookPlayerDeathFX(plr)
+	if deathFXConns[plr] then pcall(function() deathFXConns[plr]:Disconnect() end) end
+	deathFXConns[plr] = plr.CharacterAdded:Connect(function(char)
+		local hum = char:WaitForChild("Humanoid", 8)
+		if not hum then return end
+		hum.Died:Connect(function()
+			if not effectsEnabled then return end
+			local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+			if root then spawnNovaEffectAt(root.Position, true) end
+		end)
+	end)
+end
+for _, plr in ipairs(Players:GetPlayers()) do hookPlayerDeathFX(plr) end
+Players.PlayerAdded:Connect(hookPlayerDeathFX)
+Players.PlayerRemoving:Connect(function(plr)
+	if deathFXConns[plr] then pcall(function() deathFXConns[plr]:Disconnect() end); deathFXConns[plr] = nil end
+end)
+
+fxTab:Toggle({ Title = L("Enable death effects", "تفعيل افكتات الموت"), Default = false, Callback = function(v) effectsEnabled = v end })
+fxTab:Button({
+	Title = L("Test on me", "تجربة عليّ"),
+	Callback = function()
+		local r = getRoot(lp)
+		if r then spawnNovaEffectAt(r.Position, true) end
+	end,
+})
+
+-- ===== Lock / القفل section =====
+local LockTab = Window:Tab({ Title = L("Lock", "القفل"), Icon = "lock" })
+LockTab:Paragraph({
+	Title = L("Custom Shift Lock Icon", "تخصيص صورة القفل"),
+	Desc = L("Shows your selected lock icon immediately in Shift Lock, first person, or center screen.", "يظهر صورة القفل المحددة فوراً في الشفت لوك أو المنظور الأول أو وسط الشاشة."),
+})
+LockTab:Toggle({
+	Title = L("Enable custom lock icon", "تفعيل صورة القفل المخصصة"),
+	Default = false,
+	Callback = function(v) LockState.enabled = v; applyLockIcon() end,
+})
+LockTab:Toggle({
+	Title = L("Always show at center", "إظهار دائم في الوسط عند التفعيل"),
+	Default = true,
+	Callback = function(v) LockState.alwaysShowCenter = v; applyLockIcon() end,
+})
+local lockPresetLabels = {}
+for _, item in ipairs(LOCK_PRESETS) do table.insert(lockPresetLabels, item.label) end
+LockTab:Dropdown({
+	Title = L("Choose lock image", "اختيار صورة القفل"),
+	Values = lockPresetLabels,
+	Value = lockPresetLabels[1],
+	Callback = function(v)
+		local txt = type(v) == "table" and (v.Title or v[1]) or tostring(v or "")
+		for _, item in ipairs(LOCK_PRESETS) do
+			if item.label == txt then LockState.imageId = item.id; LockState.customId = ""; break end
+		end
+		if LockState.enabled then applyLockIcon() end
+	end,
+})
+LockTab:Input({
+	Title = L("Custom Roblox Image / Decal ID", "معرف صورة أو ديكال روبلوكس"),
+	Placeholder = "10696045527",
+	Value = "",
+	Callback = function(v) LockState.customId = tostring(v or ""); if LockState.enabled then applyLockIcon() end end,
+})
+LockTab:Slider({
+	Title = L("Lock icon size", "حجم صورة القفل"),
+	Value = { Min = 24, Max = 96, Default = 44 },
+	Callback = function(v) LockState.size = math.clamp(math.floor(extractNum(v, 44)), 24, 96); if LockState.enabled then applyLockIcon() end end,
+})
+LockTab:Button({ Title = L("Reset lock image", "إعادة ضبط صورة القفل"), Callback = resetLockIcon })
+
+-- ===== Pro AI section =====
+local PRO_MODE_LABELS = {
+	ar = { "مختلط (أقيام + FFA)", "أقيام جاهزة فقط", "ساحة FFA فقط" },
+	en = { "Hybrid (Queue + FFA)", "Ready Queue Only", "FFA Arena Only" },
+}
+
+local function proModeFromLabel(val)
+	local txt = type(val) == "table" and (val.Title or val[1]) or tostring(val or "")
+	if txt:find("Ready") or txt:find("أقيام") then return "ready" end
+	if txt:find("FFA") or txt:find("ساحة") then return "ffa" end
+	return "hybrid"
+end
+
+local PRO_QUEUE_KEYWORDS = {
+	"play", "join", "queue", "match", "enter", "ffa", "ready", "arena", "start",
+	"لعب", "دخول", "ادخل", "ساحة", "استعداد", "جاهز", "ابدأ", "ابدا",
+}
+
+local PRO_IGNORE_KEYWORDS = {
+	"close", "exit", "leave", "cancel", "shop", "mute", "settings",
+	"إغلاق", "اغلاق", "خروج", "إلغاء", "الغاء", "متجر", "إعدادات",
+}
+
+local function isProQueueButton(btn)
+	if not (btn:IsA("TextButton") or btn:IsA("ImageButton")) then return false end
+	if not btn.Visible or not btn.Active then return false end
+	local guiAncestor = btn:FindFirstAncestorOfClass("ScreenGui")
+	if guiAncestor then
+		local n = guiAncestor.Name
+		if n == "NovaHub_Intro" or n == "NovaBomb_Floating" or n == "NovaSkins" or n == "NovaLock_IconGui" then return false end
+	end
+	local txt = string.lower(collectButtonText(btn))
+	for _, bad in ipairs(PRO_IGNORE_KEYWORDS) do
+		if txt:find(string.lower(bad), 1, true) then return false end
+	end
+	for _, kw in ipairs(PRO_QUEUE_KEYWORDS) do
+		if txt:find(string.lower(kw), 1, true) then return true end
+	end
+	return false
+end
+
+local function proTryQueueOrReady()
+	if not (ProState.enabled and ProState.autoQueue) then return end
+	if ProState.mode == "ffa" and hasBombTool(lp) then return end
+	local now = os.clock()
+	if now - ProState.lastQueueClickAt < 2.2 then return end
+
+	local pg = lp:FindFirstChild("PlayerGui")
+	if not pg then return end
+	for _, desc in ipairs(pg:GetDescendants()) do
+		if isProQueueButton(desc) then
+			ProState.lastQueueClickAt = now
+			if firesignal then
+				pcall(function() firesignal(desc.MouseButton1Click) end)
+				pcall(function() firesignal(desc.Activated) end)
+			end
+			pcall(function() if desc.Activate then desc:Activate() end end)
+			return
+		end
+	end
+end
+
+local function proPickTarget(myRoot, selfHasBomb)
+	local best, bestScore = nil, math.huge
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local r, h = getRoot(plr), getHum(plr)
+			if r and h and h.Health > 0 then
+				local dist = (r.Position - myRoot.Position).Magnitude
+				local targetHasBomb = hasBombTool(plr)
+				local score = dist
+				if selfHasBomb then
+					if targetHasBomb then score = score + 35 end
+				else
+					if targetHasBomb and dist < 24 then score = score + 22 end
+				end
+				if score < bestScore then
+					bestScore = score
+					best = plr
+				end
+			end
+		end
+	end
+	return best
+end
+
+local function proComputePath(startPos, goalPos)
+	if ProState.pathBusy then return end
+	ProState.pathBusy = true
+	task.spawn(function()
+		local ok, path = pcall(function()
+			local p = PathfindingService:CreatePath({
+				AgentRadius = 2.1, AgentHeight = 5.2, AgentCanJump = true, WaypointSpacing = 4.5,
+			})
+			p:ComputeAsync(startPos, goalPos)
+			return p
+		end)
+		if ok and path and path.Status == Enum.PathStatus.Success then
+			local wps = path:GetWaypoints()
+			if wps and #wps >= 2 then
+				ProState.pathPoints = wps
+				ProState.pathIndex = 2
+			else
+				ProState.pathPoints = nil
+			end
+		else
+			ProState.pathPoints = nil
+		end
+		ProState.pathBusy = false
+	end)
+end
+
+local function proGetWaypoint(myRoot, goalPos, now)
+	if not hasWallBetween(myRoot.Position, goalPos) then
+		ProState.pathPoints = nil
+		return goalPos, false
+	end
+	local moved = (not ProState.pathGoal) or ((ProState.pathGoal - goalPos).Magnitude > 9)
+	if (now - ProState.pathComputedAt) > 0.45 or moved then
+		ProState.pathComputedAt = now
+		ProState.pathGoal = goalPos
+		proComputePath(myRoot.Position, goalPos)
+	end
+	local pts = ProState.pathPoints
+	if pts and #pts >= 2 then
+		local idx = math.clamp(ProState.pathIndex or 2, 2, #pts)
+		local wp = pts[idx]
+		if wp then
+			if (Vector3.new(wp.Position.X, myRoot.Position.Y, wp.Position.Z) - Vector3.new(myRoot.Position.X, myRoot.Position.Y, myRoot.Position.Z)).Magnitude < 4.5 and idx < #pts then
+				idx += 1
+				ProState.pathIndex = idx
+				wp = pts[idx]
+			end
+			return wp.Position, (wp.Action == Enum.PathWaypointAction.Jump)
+		end
+	end
+	return goalPos, false
+end
+
+local function proHumanizeDirection(baseDir, dt, isThreat)
+	if not ProState.humanize then return baseDir end
+	ProState.strafeTimer -= dt
+	if ProState.strafeTimer <= 0 then
+		ProState.strafeTimer = math.random() * 0.45 + (isThreat and 0.22 or 0.45)
+		if math.random() < 0.55 then ProState.strafeSign = -ProState.strafeSign end
+	end
+	local right = Vector3.new(-baseDir.Z, 0, baseDir.X)
+	if right.Magnitude < 0.01 then right = Vector3.xAxis else right = right.Unit end
+	local strafeWeight = isThreat and 0.55 or 0.26
+	local blended = baseDir + right * (ProState.strafeSign * strafeWeight)
+	if blended.Magnitude < 0.01 then return baseDir end
+	blended = blended.Unit
+	local smooth = math.clamp(dt * (isThreat and 14 or 9), 0, 1)
+	ProState.lastMoveDir = (ProState.lastMoveDir.Magnitude > 0.01 and ProState.lastMoveDir:Lerp(blended, smooth).Unit) or blended
+	return ProState.lastMoveDir
+end
+
+local function proStep(dt, myRoot, myHum, now)
+	if not ProState.enabled then return end
+	proTryQueueOrReady()
+
+	local selfHasBomb = hasBombTool(lp)
+	if ProState.autoEquipBomb and selfHasBomb then
+		equipBombIfAvailable()
+	end
+
+	local target = proPickTarget(myRoot, selfHasBomb)
+	local targetRoot = target and getRoot(target)
+
+	local nearestBombPos, nearestBombDist = nil, math.huge
+	if not selfHasBomb then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp and hasBombTool(plr) then
+				local pr = getRoot(plr)
+				if pr then
+					local d = (pr.Position - myRoot.Position).Magnitude
+					if d < nearestBombDist then
+						nearestBombDist = d
+						nearestBombPos = pr.Position
+					end
+				end
+			end
+		end
+	end
+
+	local desiredPos = myRoot.Position
+	local isThreat = false
+	local reach = getEffectiveBombReach(3.2)
+
+	if selfHasBomb and targetRoot then
+		local dist = (targetRoot.Position - myRoot.Position).Magnitude
+		local timerVal = getActiveBombTimerForSelf()
+		local urgent = (timerVal ~= nil and timerVal <= 4.5)
+		local wpPos, wpJump = proGetWaypoint(myRoot, targetRoot.Position, now)
+		desiredPos = wpPos
+		if wpJump and myHum.FloorMaterial ~= Enum.Material.Air and (now - ProState.lastJumpAt) > 0.55 then
+			ProState.lastJumpAt = now
+			pcall(function() myHum.Jump = true end)
+		end
+		if dist > reach and (urgent or ProState.aggression == "sweaty" or dist < 24) then
+			local dir = (targetRoot.Position - myRoot.Position)
+			dir = Vector3.new(dir.X, 0, dir.Z)
+			if dir.Magnitude > 0.1 then
+				local speedBoost = urgent and 72 or (ProState.aggression == "sweaty" and 66 or 52)
+				local u = dir.Unit
+				myRoot.AssemblyLinearVelocity = Vector3.new(u.X * speedBoost, myRoot.AssemblyLinearVelocity.Y, u.Z * speedBoost)
+			end
+		end
+		if urgent and dist < 13 and myHum.FloorMaterial ~= Enum.Material.Air and (now - ProState.lastJumpAt) > 0.45 then
+			ProState.lastJumpAt = now
+			pcall(function() myHum.Jump = true end)
+		end
+	elseif nearestBombPos and nearestBombDist < (ProState.mode == "ffa" and 28 or 20) then
+		isThreat = true
+		local away = myRoot.Position - nearestBombPos
+		away = Vector3.new(away.X, 0, away.Z)
+		if away.Magnitude < 0.1 then away = Vector3.zAxis end
+		desiredPos = myRoot.Position + away.Unit * 22
+		if nearestBombDist < 12 and myHum.FloorMaterial ~= Enum.Material.Air and (now - ProState.lastJumpAt) > 0.4 then
+			ProState.lastJumpAt = now
+			pcall(function() myHum.Jump = true end)
+		end
+	elseif targetRoot then
+		local wpPos, wpJump = proGetWaypoint(myRoot, targetRoot.Position, now)
+		desiredPos = wpPos
+		if wpJump and myHum.FloorMaterial ~= Enum.Material.Air and (now - ProState.lastJumpAt) > 0.6 then
+			ProState.lastJumpAt = now
+			pcall(function() myHum.Jump = true end)
+		end
+	end
+
+	local flatDelta = desiredPos - myRoot.Position
+	flatDelta = Vector3.new(flatDelta.X, 0, flatDelta.Z)
+	if flatDelta.Magnitude > 1.2 then
+		local dir = proHumanizeDirection(flatDelta.Unit, dt, isThreat)
+		local moveGoal = myRoot.Position + dir * math.min(flatDelta.Magnitude, 14)
+		myHum:MoveTo(moveGoal)
+		local lookTarget = targetRoot and Vector3.new(targetRoot.Position.X, myRoot.Position.Y, targetRoot.Position.Z) or (myRoot.Position + dir * 10)
+		local currentCF = myRoot.CFrame
+		local desiredCF = CFrame.lookAt(currentCF.Position, lookTarget)
+		myRoot.CFrame = currentCF:Lerp(desiredCF, math.clamp(dt * 10, 0, 1))
+	end
+end
+
+local ProTab = Window:Tab({ Title = L("Pro AI", "محترف"), Icon = "swords" })
+ProTab:Paragraph({
+	Title = L("Pro Play Mode", "وضع اللعب الاحترافي"),
+	Desc = L("Auto-joins ready queues or FFA, navigates walls, strafes naturally, and passes/evades bombs.", "يدخل الأقيام الجاهزة أو FFA تلقائياً، يتجاوز الجدران، يراوغ بشكل طبيعي، ويسلّم أو يتفادى القنبلة."),
+})
+ProTab:Toggle({
+	Title = L("Enable Pro Play", "تشغيل اللعب الاحترافي"),
+	Default = false,
+	Callback = function(v)
+		ProState.enabled = v
+		if v then
+			BombState.autoReadyEnabled = ProState.autoQueue
+			resetAutoReadyTracking()
+			proTryQueueOrReady()
+			notifyHub("Nova hub", L("Pro AI enabled", "تم تشغيل وضع المحترف"), 3)
+		else
+			notifyHub("Nova hub", L("Pro AI stopped", "تم إيقاف وضع المحترف"), 2)
+		end
+	end,
+})
+local proModeList = LANG == "ar" and PRO_MODE_LABELS.ar or PRO_MODE_LABELS.en
+ProTab:Dropdown({ Title = L("Play style", "طريقة اللعب"), Values = proModeList, Value = proModeList[1], Callback = function(v) ProState.mode = proModeFromLabel(v) end })
+local proAggList = LANG == "ar" and { "متوازن", "هجومي جداً", "حذر" } or { "Balanced", "Sweaty", "Safe" }
+ProTab:Dropdown({
+	Title = L("Intensity", "مستوى الاحتراف"),
+	Values = proAggList,
+	Value = proAggList[1],
+	Callback = function(v)
+		local txt = type(v) == "table" and (v.Title or v[1]) or tostring(v or "")
+		if txt:find("هجومي") or txt:find("Sweaty") then ProState.aggression = "sweaty"
+		elseif txt:find("حذر") or txt:find("Safe") then ProState.aggression = "safe"
+		else ProState.aggression = "balanced" end
+	end,
+})
+ProTab:Toggle({
+	Title = L("Auto join / FFA queue", "دخول تلقائي للأقيام و FFA"),
+	Default = true,
+	Callback = function(v)
+		ProState.autoQueue = v
+		if ProState.enabled then BombState.autoReadyEnabled = v end
+	end,
+})
+ProTab:Toggle({ Title = L("Humanized movement & strafe", "حركة ومراوغة بشرية"), Default = true, Callback = function(v) ProState.humanize = v end })
+
+task.spawn(function()
+	while true do
+		task.wait(0.6)
+		if BombState.autoReadyEnabled or ProState.enabled then triggerAutoReady() end
+		if BombState.espEnabled then syncBombESP() end
+		if BombState.bombTimerEspEnabled then syncBombTimerESP() end
+		if BombState.slowBombEnabled and hasBombTool(lp) then cycleBombToolsLocally() end
+		if BombHitboxState.enabled then applyLocalBombRange(BombHitboxState.range) end
+	end
+end)
+
+Players.PlayerAdded:Connect(function() task.wait(0.5); pcall(function() TargetDropdown:Refresh(getPlayerNames()) end) end)
+Players.PlayerRemoving:Connect(function(plr) targetHistory[plr.UserId] = nil; task.wait(0.2); pcall(function() TargetDropdown:Refresh(getPlayerNames()) end) end)
+
+local spinAngle = 0
+RunService.Heartbeat:Connect(function(dt)
+	local myRoot, myHum = getRoot(lp), getHum(lp)
+	if not myRoot or not myHum then return end
+	applyLockIcon()
+	local now = os.clock()
+	local selfHasBomb = hasBombTool(lp)
+	local targetRoot = getSelectedTarget() and getRoot(getSelectedTarget())
+	local reach = getEffectiveBombReach(3.0)
+
+	if BombState.antiFlingEnabled then
+		local vel = myRoot.AssemblyLinearVelocity
+		if vel.Magnitude > 140 and lastSafeCFrame and (now - lastRollbackTime) > 0.25 then
+			lastRollbackTime = now; myRoot.AssemblyLinearVelocity = Vector3.zero; myRoot.CFrame = lastSafeCFrame
+		elseif vel.Magnitude < 95 then
+			lastSafeCFrame = myRoot.CFrame
+		end
+	end
+
+	if BombState.speedEnabled then applyWalkSpeed(myHum, BombState.walkSpeed) end
+
+	if ProState.enabled then
+		proStep(dt, myRoot, myHum, now)
+	end
+
+	if BombState.delayedPassEnabled and selfHasBomb and targetRoot then
+		local tVal = getActiveBombTimerForSelf()
+		if tVal ~= nil and math.floor(tVal + 0.5) <= BombState.delayedPassThreshold then
+			if not BombState.delayedPassAnchor then BombState.delayedPassAnchor = myRoot.CFrame end
+			equipBombIfAvailable()
+			myRoot.CFrame = CFrame.lookAt(targetRoot.Position + Vector3.new(0, 0, 1), targetRoot.Position)
+		elseif BombState.delayedPassAnchor then
+			myRoot.CFrame = BombState.delayedPassAnchor; BombState.delayedPassAnchor = nil
+		end
+	end
+
+	if BombState.autoHoldEnabled and targetRoot then
+		local tVal = getActiveBombTimerForSelf()
+		if tVal ~= nil and math.floor(tVal + 0.5) <= BombState.autoHoldThreshold then
+			equipBombIfAvailable(); myHum:MoveTo(targetRoot.Position)
+		end
+	end
+
+	if BombState.autoChaseEnabled and selfHasBomb and targetRoot then
+		myHum:MoveTo(targetRoot.Position)
+		if (targetRoot.Position - myRoot.Position).Magnitude > reach then
+			local d = (targetRoot.Position - myRoot.Position).Unit
+			myRoot.AssemblyLinearVelocity = Vector3.new(d.X * BombState.stickPower, myRoot.AssemblyLinearVelocity.Y, d.Z * BombState.stickPower)
+		end
+	elseif BombState.assistEnabled and selfHasBomb then
+		local at = getAssistTarget(now)
+		local ar = at and getRoot(at)
+		if ar then
+			equipBombIfAvailable()
+			local goal, jump = getAssistMoveGoal(myRoot, ar, now)
+			myHum:MoveTo(goal)
+			if jump and myHum.FloorMaterial ~= Enum.Material.Air then pcall(function() myHum.Jump = true end) end
+		end
+	end
+
+	if BombState.autoTrackEnabled then
+		spinAngle = (spinAngle + dt * BombState.spinSpeed * 4.5) % (math.pi * 2)
+		myRoot.CFrame = CFrame.new(myRoot.Position) * CFrame.Angles(0, spinAngle, 0)
+	end
+
+	if BombState.stickAboveEnabled and targetRoot then
+		myRoot.AssemblyLinearVelocity = Vector3.zero
+		myRoot.CFrame = CFrame.new(targetRoot.Position + Vector3.new(0, 7.5, 0), targetRoot.Position)
+	end
+end)
+
+purpleBorders()
+squareOpen()
+pcall(function() tab:Select() end)
+notifyHub("Nova hub", L("Loaded", "تم التحميل"), 3)
